@@ -503,7 +503,7 @@ func _test_bots_play_a_round() -> void:
 			long_by_barn += 1
 	check(game.find_child("GrassTufts", true, false) != null and grass.size() > 4000 and grass.size() < 16000, "grass tufts grow over the lawn", str(grass.size()))
 	check(indoors == 0, "but not in the barn, the house or on the driveway", str(indoors))
-	check(long_by_barn > 50, "and grow long against the barn walls", str(long_by_barn))
+	check(long_by_barn > 35, "and grow long against the barn walls", str(long_by_barn))
 	# The edges: walls above fence height on every side, and room to walk
 	# right up to them.
 	var space := game.get_world_3d().direct_space_state

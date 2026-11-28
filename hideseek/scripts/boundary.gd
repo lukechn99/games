@@ -171,13 +171,13 @@ static func _plants(root: Node3D, rng: RandomNumberGenerator) -> void:
 		while x < EAST - 0.8:
 			corn.append(_xf(rng, Vector3(x, 0, cz + rng.randf_range(-0.08, 0.08)), rng.randf_range(0.85, 1.1)))
 			x += rng.randf_range(0.28, 0.42)
-	_instances(root, "Corn", _corn_mesh(), corn, false, rng, 0.06)
+	_instances(root, "Corn", _corn_mesh(), corn, false, rng, 0.06, 11.0)
 	var far := []
-	for i in 260:
-		var a := TAU * i / 260 + rng.randf_range(-0.01, 0.01)
+	for i in 180:
+		var a := TAU * i / 180 + rng.randf_range(-0.01, 0.01)
 		var r := rng.randf_range(150.0, 200.0)
 		far.append(_xf(rng, Vector3(cos(a) * r, 0, sin(a) * r), rng.randf_range(2.2, 3.4)))
-	_instances(root, "HorizonTrees", _far_mesh(), far, false, rng, 0.12)
+	_instances(root, "HorizonTrees", _far_mesh(), far, false, rng, 0.12, 90.0)
 
 
 static func _xf(rng: RandomNumberGenerator, at: Vector3, s: float) -> Transform3D:
@@ -185,21 +185,46 @@ static func _xf(rng: RandomNumberGenerator, at: Vector3, s: float) -> Transform3
 	return Transform3D(basis, at)
 
 
-static func _instances(root: Node3D, name: String, mesh: Mesh, xforms: Array, shadows: bool, rng: RandomNumberGenerator, tint: float) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = xforms.size()
+static func _instances(root: Node3D, name: String, mesh: Mesh, xforms: Array, shadows: bool, rng: RandomNumberGenerator, tint: float, patch := 16.0, far := 0.0) -> void:
+	var colours := []
 	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
 		var k := 1.0 + rng.randf_range(-tint, tint)
-		mm.set_instance_color(i, Color(k * rng.randf_range(0.96, 1.04), k, k * rng.randf_range(0.94, 1.02)))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = name
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mmi)
+		colours.append(Color(k * rng.randf_range(0.96, 1.04), k, k * rng.randf_range(0.94, 1.02)))
+	patches(root, name, mesh, xforms, colours, patch, far, shadows)
+
+
+## Instanced copies of one mesh, split into square patches `size` metres
+## across so the ones off screen are skipped, each drawn only within `far`
+## metres of the camera (0: always). One node `name` holds the patches.
+static func patches(root: Node3D, name: String, mesh: Mesh, xforms: Array, colours: Array, size: float, far: float, shadows: bool) -> Node3D:
+	var groups := {}
+	for i in xforms.size():
+		var o: Vector3 = xforms[i].origin
+		var key := Vector2i(floori(o.x / size), floori(o.z / size))
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(i)
+	var holder := Node3D.new()
+	holder.name = name
+	for key in groups:
+		var ids: Array = groups[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh
+		mm.instance_count = ids.size()
+		for j in ids.size():
+			mm.set_instance_transform(j, xforms[ids[j]])
+			mm.set_instance_color(j, colours[ids[j]])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if far > 0.0:
+			mmi.visibility_range_end = far + size * 0.7     # from the patch's middle
+			mmi.visibility_range_end_margin = 2.0
+		holder.add_child(mmi)
+	root.add_child(holder)
+	return holder
 
 
 # Plant meshes: vertex-coloured, one surface each.
@@ -287,8 +312,8 @@ static func _far_mesh() -> Mesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_trunk(st, Vector3.ZERO, 0.3, 2.0, Color(0.36, 0.36, 0.36))
 	# Hazy blue-green: far away.
-	_blob(st, Vector3(0, 3.6, 0), Vector3(2.4, 2.2, 2.4), Color(0.4, 0.5, 0.44), 7, 5, 0.15, 7)
-	_blob(st, Vector3(1.4, 3.0, 0.4), Vector3(1.6, 1.4, 1.6), Color(0.38, 0.48, 0.42), 6, 4, 0.15, 8)
+	_blob(st, Vector3(0, 3.6, 0), Vector3(2.4, 2.2, 2.4), Color(0.4, 0.5, 0.44), 6, 4, 0.15, 7)
+	_blob(st, Vector3(1.4, 3.0, 0.4), Vector3(1.6, 1.4, 1.6), Color(0.38, 0.48, 0.42), 5, 3, 0.15, 8)
 	return _commit(st)
 
 
@@ -307,11 +332,11 @@ static func _corn_mesh() -> Mesh:
 		for p in [a0, a0 * 0.6 + Vector3(0, h, 0), a1 * 0.6 + Vector3(0, h, 0), a0, a1 * 0.6 + Vector3(0, h, 0), a1]:
 			_v(st, p, n, stalk)
 	# Leaves: long blades rising then drooping, spiralling up the stalk.
-	for k in 7:
-		var y := 0.45 + k * 0.24
+	for k in 5:
+		var y := 0.5 + k * 0.32
 		var dir := Vector3.RIGHT.rotated(Vector3.UP, k * 2.4)
 		var side := dir.cross(Vector3.UP) * 0.05
-		var len: float = 0.75 - absf(k - 3) * 0.06
+		var len: float = 0.78 - absf(k - 2) * 0.07
 		var base := Vector3(0, y, 0)
 		var mid: Vector3 = base + dir * len * 0.5 + Vector3(0, 0.22, 0)
 		var tip: Vector3 = base + dir * len + Vector3(0, -0.05, 0)

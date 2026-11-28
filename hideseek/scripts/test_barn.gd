@@ -760,6 +760,9 @@ const SHADOW_SUN_SCALE := 0.45
 const SHADOW_AMBIENT := 0.4
 
 
+static var shadow_split := 1      # one shadow split: looks the same, draws less (?splits=2)
+
+
 static func environment(root: Node3D, shadows := true, sun_scale := -1.0, ambient := -1.0) -> void:
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.36, 0.6, 0.9)
@@ -790,7 +793,7 @@ static func environment(root: Node3D, shadows := true, sun_scale := -1.0, ambien
 		sun.light_energy *= sun_scale if sun_scale >= 0.0 else SHADOW_SUN_SCALE
 	sun.light_color = Color(1.0, 0.96, 0.88)
 	sun.shadow_enabled = shadows
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if shadow_split == 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 45.0
 	sun.shadow_blur = 1.5
 	root.add_child(sun)

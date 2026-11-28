@@ -8,6 +8,9 @@ class_name Meadow
 
 static var enabled := true   # ?grass=off: no tufts (bald spots stay)
 
+const PATCH := 14.0        # patch size (m): fewer draw calls than smaller
+const NEAR := 30.0         # short tufts drawn within this (m)
+const NEAR_LONG := 55.0
 const STEP := 0.42         # candidate spacing (m), jittered
 const EDGE := 34.5         # the play ground's half size
 const UNCUT := 0.95        # how far from a wall the long grass reaches
@@ -39,19 +42,21 @@ static func build(root: Node3D) -> void:
 	var tints: Array = p["tints"]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2812
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = _tuft_mesh(rng)
-	mm.instance_count = xforms.size()
+	# Patches of 14 m, so the ones behind you are skipped; short tufts are
+	# drawn only within about 30 m (too small to see further), long ones
+	# (against the walls) to 55 m.
+	var mesh := _tuft_mesh(rng)
+	var short := [[], []]
+	var long := [[], []]
 	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-		mm.set_instance_color(i, tints[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "GrassTufts"
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mmi)
+		var into: Array = long if (xforms[i] as Transform3D).basis.get_scale().y > 1.4 else short
+		into[0].append(xforms[i])
+		into[1].append(tints[i])
+	var holder := Node3D.new()
+	holder.name = "GrassTufts"
+	root.add_child(holder)
+	Boundary.patches(holder, "Short", mesh, short[0], short[1], PATCH, NEAR, false)
+	Boundary.patches(holder, "Long", mesh, long[0], long[1], PATCH, NEAR_LONG, false)
 	root.add_child(_bald_mesh(p["bald"], rng))
 
 
@@ -81,7 +86,7 @@ static func plan() -> Dictionary:
 			var size := 1.0
 			if wall < UNCUT:
 				# Uncut along the walls: thick and long.
-				if rng.randf() > 0.85:
+				if rng.randf() > 0.6:
 					continue
 				size = rng.randf_range(1.5, 2.3) * lerpf(1.0, 0.75, wall / UNCUT)
 			else:
@@ -243,7 +248,7 @@ void fragment() {
 """
 
 
-## A clump of a dozen thin blades, ground-coloured at the root and lighter at
+## A clump of nine thin blades, ground-coloured at the root and lighter at
 ## the tips, leaning out from the middle. One triangle a blade. About 0.3 m
 ## tall at size 1.
 static func _tuft_mesh(rng: RandomNumberGenerator) -> Mesh:
@@ -253,13 +258,13 @@ static func _tuft_mesh(rng: RandomNumberGenerator) -> Mesh:
 	# lighter and yellower at the tip.
 	var root_col := Color(1.0, 1.0, 1.0)
 	var tip_col := Color(1.2, 1.16, 1.05)
-	for i in 12:
-		var a := TAU * i / 12 + rng.randf_range(-0.35, 0.35)
+	for i in 9:
+		var a := TAU * i / 9 + rng.randf_range(-0.35, 0.35)
 		var out := Vector3(cos(a), 0, sin(a))
 		var base := out * rng.randf_range(0.0, 0.06)
 		var h := rng.randf_range(0.17, 0.34)
 		var tip := base + out * rng.randf_range(0.04, 0.14) + Vector3(0, h, 0)
-		var side := out.cross(Vector3.UP).normalized() * rng.randf_range(0.012, 0.019)
+		var side := out.cross(Vector3.UP).normalized() * rng.randf_range(0.016, 0.024)
 		var n := (out * 0.3 + Vector3.UP).normalized()
 		var tc := tip_col.lerp(root_col, rng.randf_range(0.0, 0.3))
 		for v in [[base - side, root_col, 0.0], [tip, tc, 1.0], [base + side, root_col, 0.0]]:

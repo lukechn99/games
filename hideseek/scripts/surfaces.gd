@@ -55,11 +55,26 @@ const PLAIN := {
 static var _mats := {}
 
 
+## Plain colours share two materials, the colour carried by the vertices
+## (one draw call for all of them instead of one each): "plain" for matte
+## things, "plain_metal" for metal, glass-dark and shiny appliances. Clear
+## glass keeps its own (it's see-through).
+static func bucket(surface: String) -> String:
+	if not PLAIN.has(surface) or PLAIN[surface].has("alpha"):
+		return surface
+	return "plain_metal" if PLAIN[surface].get("metallic", 0.0) > 0.1 else "plain"
+
+
 static func material(name: String) -> StandardMaterial3D:
 	if _mats.has(name):
 		return _mats[name]
 	var m := StandardMaterial3D.new()
-	if PLAIN.has(name):
+	if name == "plain" or name == "plain_metal":
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.metallic = 0.45 if name == "plain_metal" else 0.0
+		m.roughness = 0.4 if name == "plain_metal" else 0.85
+	elif PLAIN.has(name):
 		var p: Dictionary = PLAIN[name]
 		m.albedo_color = p["color"]
 		m.metallic = p.get("metallic", 0.0)
@@ -97,11 +112,12 @@ class Builder:
 	var _st := {}
 
 	func _tool(surface: String) -> SurfaceTool:
-		if not _st.has(surface):
+		var key := Surfaces.bucket(surface)
+		if not _st.has(key):
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			_st[surface] = st
-		return _st[surface]
+			_st[key] = st
+		return _st[key]
 
 	func _uv(surface: String, p: Vector3, n: Vector3) -> Vector2:
 		var t: float = Surfaces.TILE.get(surface, 1.0)
@@ -113,6 +129,10 @@ class Builder:
 		return Vector2(-p.x * signf(n.z), -p.y) / t
 
 	func _vert(st: SurfaceTool, surface: String, p: Vector3, n: Vector3, uv = null) -> void:
+		if Surfaces.PLAIN.has(surface):
+			st.set_color(Surfaces.PLAIN[surface]["color"])
+		else:
+			st.set_color(Color.WHITE)
 		st.set_normal(n)
 		st.set_uv(uv if uv != null else _uv(surface, p, n))
 		st.add_vertex(p)

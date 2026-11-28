@@ -56,6 +56,7 @@ func _ready() -> void:
 	Meadow.enabled = _query.get("grass", extra) != "off"
 	Props.house_lamps = _query.get("lamps", extra) != "off"
 	var shadows: bool = _query.get("shadows", extra) != "off"
+	TestBarn.shadow_split = int(_query.get("splits", "1"))
 	TestBarn.environment(self, shadows, float(_query.get("sunscale", "-1")), float(_query.get("ambient", "-1")))
 	TestBarn.build(self)
 	for body in get_node("Scenery").get_children():
@@ -553,7 +554,9 @@ func _publish_debug(ph: String) -> void:
 		kinds[id] = p.kind
 		roles[id] = p.role
 	var d := {"me": session.me, "host": session.is_host, "round": _round, "phase": ph, "roles": roles, "kinds": kinds,
-		"seen": seen, "shotsSeen": _shots_seen, "sent": _sent, "got": _got, "finds": session.state.get("finds", []).size(), "bots": brains.size(), "fps": Engine.get_frames_per_second()}
+		"seen": seen, "shotsSeen": _shots_seen, "sent": _sent, "got": _got, "finds": session.state.get("finds", []).size(), "bots": brains.size(), "fps": Engine.get_frames_per_second(),
+		"tris": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		"draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)}
 	JavaScriptBridge.eval("window.hsDebug = %s" % JSON.stringify(d), true)
 
 

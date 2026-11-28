@@ -1,104 +1,94 @@
 // Hide and Seek's phone controls, drawn and handled by the page (not by
-// Godot): a floating movement stick on the left and buttons on the right.
-// The browser's own touch events are the most dependable on iPhone Safari
-// (Godot's own stick never worked there: touches reached the game at
-// coordinates that didn't match the screen, so the stick never caught a
-// thumb). Swipes anywhere else still reach the game, for looking around.
+// Godot): a movement stick on the left and buttons on the right.
 //
-// The game polls window.hsTouch.take() every frame: {"x", "y", "p": [presses]}
-// (x right, y forward, each -1..1) and sets the buttons with setRole().
+// The stick is nipplejs (nipplejs.js, loaded before this file), an
+// established virtual-joystick library that already deals with iPhone
+// Safari's touch quirks: it appears wherever the left thumb lands, follows
+// the thumb past its edge, and vanishes on release. (Owner, 2026-11-28:
+// "there should be a better way to make a joystick"; the hand-written
+// sticks before it were unreliable on iPhone.)
+//
+// Nothing shows until the game says which role you're playing (setRole),
+// so the loading screen stays clear. Swipes on the right still reach the
+// game, for looking around.
+//
+// The game polls window.hsTouch.take() every frame: {"x", "y", "p": [presses],
+// "held"} (x right, y forward, each -1..1) and sets the buttons with setRole().
 (function () {
   if (!(matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window)) return
-  var R = 64                       // stick radius, CSS px
+  if (!window.nipplejs) return
+  var SIZE = 120                   // stick size, CSS px
   var move = { x: 0, y: 0 }
+  var held = false
   var presses = []
-  var stickId = null
-  var origin = null
   var role = ''
+  var stick = null
 
   var css = document.createElement('style')
   css.textContent =
     '#hs-touch{position:fixed;inset:0;z-index:50;pointer-events:none;-webkit-user-select:none;user-select:none;' +
-    '-webkit-touch-callout:none;font:600 15px system-ui,sans-serif;color:#fff}' +
-    '#hs-zone{position:absolute;left:0;top:22%;width:42%;bottom:0;pointer-events:auto;touch-action:none}' +
-    '.hs-ring{position:absolute;width:' + 2 * R + 'px;height:' + 2 * R + 'px;margin:-' + R + 'px 0 0 -' + R + 'px;border-radius:50%;' +
-    'border:2px solid rgba(255,255,255,.6);background:rgba(255,255,255,.14);pointer-events:none}' +
-    '.hs-knob{position:absolute;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.45);pointer-events:none}' +
-    '.hs-label{position:absolute;transform:translate(-50%,0);font-size:13px;opacity:.85;pointer-events:none}' +
+    '-webkit-touch-callout:none;font:600 15px system-ui,sans-serif;color:#fff;display:none}' +
+    // In from the left edge and clear of the top HUD: iPhone Safari holds
+    // back touches near the edges while it checks for its own swipes.
+    '#hs-zone{position:absolute;left:24px;top:22%;width:42%;bottom:18px;pointer-events:auto;touch-action:none}' +
+    '#hs-hint{position:absolute;width:' + SIZE + 'px;height:' + SIZE + 'px;border-radius:50%;' +
+    'border:2px dashed rgba(255,255,255,.45);display:flex;align-items:center;justify-content:center;font-size:13px;opacity:.8;pointer-events:none}' +
     '.hs-btn{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.65);background:rgba(255,255,255,.18);' +
     'display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.05;pointer-events:auto;touch-action:none}' +
-    '.hs-btn.down{background:rgba(255,255,255,.4)}'
+    '.hs-btn.down{background:rgba(255,255,255,.4)}' +
+    '#hs-zone .back{border:2px solid rgba(255,255,255,.6);box-sizing:border-box}'
   document.head.appendChild(css)
 
   var root = document.createElement('div')
   root.id = 'hs-touch'
   var zone = document.createElement('div')
   zone.id = 'hs-zone'
-  var ring = document.createElement('div')
-  ring.className = 'hs-ring'
-  var knob = document.createElement('div')
-  knob.className = 'hs-knob'
-  var label = document.createElement('div')
-  label.className = 'hs-label'
-  label.textContent = 'Move'
+  var hint = document.createElement('div')
+  hint.id = 'hs-hint'
+  hint.textContent = 'Move'
+  zone.appendChild(hint)
   root.appendChild(zone)
-  root.appendChild(ring)
-  root.appendChild(knob)
-  root.appendChild(label)
   var buttons = document.createElement('div')
   root.appendChild(buttons)
 
-  // Where the stick rests: in from the left and bottom edges, where iPhone
-  // Safari holds touches back while it checks for its back/home swipes.
-  function home() {
-    return { x: Math.max(110, innerWidth * 0.15), y: innerHeight - Math.max(100, innerHeight * 0.3) }
-  }
-  function draw() {
-    var o = origin || home()
-    ring.style.left = o.x + 'px'
-    ring.style.top = o.y + 'px'
-    knob.style.left = o.x + move.x * R + 'px'
-    knob.style.top = o.y - move.y * R + 'px'
-    label.style.left = o.x + 'px'
-    label.style.top = o.y + R + 6 + 'px'
-    label.style.display = origin ? 'none' : ''
+  // A faint ring where a thumb would naturally rest, until the first touch.
+  function placeHint() {
+    var r = zone.getBoundingClientRect()
+    hint.style.left = Math.max(0, Math.min(r.width * 0.35, 150) - SIZE / 2) + 'px'
+    hint.style.top = r.height - SIZE - Math.max(30, r.height * 0.18) + 'px'
   }
 
-  function find(list, id) {
-    for (var i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i]
-    return null
-  }
-  zone.addEventListener('touchstart', function (e) {
-    e.preventDefault()
-    var t = e.changedTouches[0]
-    stickId = t.identifier           // a new thumb always takes the stick
-    origin = { x: t.clientX, y: t.clientY }
-    move = { x: 0, y: 0 }
-    draw()
-  }, { passive: false })
-  zone.addEventListener('touchmove', function (e) {
-    e.preventDefault()
-    var t = find(e.touches, stickId)
-    if (!t || !origin) return
-    var dx = t.clientX - origin.x
-    var dy = t.clientY - origin.y
-    var d = Math.hypot(dx, dy)
-    if (d > R) { dx *= R / d; dy *= R / d }
-    move = { x: dx / R, y: -dy / R }
-    draw()
-  }, { passive: false })
-  function end(e) {
-    if (stickId !== null && !find(e.touches, stickId)) {
-      stickId = null
-      origin = null
+  function startStick() {
+    if (stick) return
+    stick = window.nipplejs.create({
+      zone: zone,
+      mode: 'dynamic',
+      size: SIZE,
+      color: { front: 'rgba(255,255,255,0.55)', back: 'rgba(255,255,255,0.16)' },
+      fadeTime: 80,
+      multitouch: false,
+      follow: true,
+      restOpacity: 0.6,
+    })
+    stick.on('start', function () {
+      held = true
+      hint.style.display = 'none'
+    })
+    stick.on('move', function (e) {
+      var d = e.data                        // nipplejs 1.x: one event, data inside
+      if (!d || !d.angle) return
+      var f = Math.min(1, d.force || 0)
+      if (f < 0.08) f = 0                   // a little dead zone at the centre
+      move = { x: Math.cos(d.angle.radian) * f, y: Math.sin(d.angle.radian) * f }
+    })
+    stick.on('end', function () {
+      held = false
       move = { x: 0, y: 0 }
-      draw()
-    }
+    })
   }
-  zone.addEventListener('touchend', end)
-  zone.addEventListener('touchcancel', end)
-  // Safari interruptions (a call, the tab hidden) can swallow touchend.
-  window.addEventListener('blur', function () { stickId = null; origin = null; move = { x: 0, y: 0 }; draw() })
+
+  // Safari interruptions (a call, the tab hidden) can swallow the release.
+  window.addEventListener('blur', function () { held = false; move = { x: 0, y: 0 } })
 
   var LAYOUTS = {
     seeker: [['fire', 'Shoot', 124, 0, 0], ['jump', 'Jump', 92, -150, 30]],
@@ -133,23 +123,30 @@
 
   window.hsTouch = {
     take: function () {
-      var out = JSON.stringify({ x: move.x, y: move.y, p: presses, held: stickId !== null })
+      var out = JSON.stringify({ x: move.x, y: move.y, p: presses, held: held })
       presses = []
       return out
     },
+    // '' hides everything (loading, between games); a role shows the stick
+    // and that role's buttons.
     setRole: function (r) {
       if (r === role) return
       role = r
+      root.style.display = r ? 'block' : 'none'
       layoutButtons()
+      if (r) {
+        startStick()
+        placeHint()
+      }
     },
   }
-  function onResize() { layoutButtons(); draw() }
+  function onResize() {
+    layoutButtons()
+    if (role) placeHint()
+  }
   window.addEventListener('resize', onResize)
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize)
-  function mount() {
-    document.body.appendChild(root)
-    draw()
-  }
+  function mount() { document.body.appendChild(root) }
   if (document.body) mount()
   else document.addEventListener('DOMContentLoaded', mount)
 })()

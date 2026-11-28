@@ -29,6 +29,8 @@ var page_controls := false
 var _page_move := Vector2.ZERO
 var _page_held := false
 var _role_sent := ""
+var _first_frame := -1
+const SHOW_AFTER_FRAMES := 5
 var _last_touch_ms := -100000
 var _interruptions := -1
 var _check_t := 0.0
@@ -52,10 +54,20 @@ func _ready() -> void:
 
 func set_role(r: String) -> void:
 	role = r
-	if page_controls:
-		JavaScriptBridge.eval("window.hsTouch.setRole('%s')" % r, true)
-		_role_sent = r
+	_send_role()
 	_layout()
+
+
+## Tell the page's controls the role, but only once the game has drawn the
+## farm: the round is dealt while the screen is still blank, and the stick
+## and buttons showed over the loading screen (owner, 2026-11-28).
+func _send_role() -> void:
+	if not page_controls or _role_sent == role:
+		return
+	if Engine.get_frames_drawn() - _first_frame < SHOW_AFTER_FRAMES:
+		return
+	JavaScriptBridge.eval("window.hsTouch.setRole('%s')" % role, true)
+	_role_sent = role
 
 
 func _layout() -> void:
@@ -83,6 +95,9 @@ func _layout() -> void:
 
 
 func _process(delta: float) -> void:
+	if _first_frame < 0:
+		_first_frame = Engine.get_frames_drawn()
+	_send_role()
 	if get_viewport_rect().size != _laid_out_for:
 		_layout()
 	# Safari can swallow a touch's end (a call, a swipe from the edge, the

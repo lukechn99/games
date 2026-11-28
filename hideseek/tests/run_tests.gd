@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless checks for Hide and Seek. Run with:
+## Headless checks for Night at the Barn (hideseek). Run with:
 ##   godot --headless --path hideseek --fixed-fps 60 -s tests/run_tests.gd
 ## Ends with "hide and seek checks: N failures".
 
@@ -19,18 +19,17 @@ func _run() -> void:
 		quit(1))
 	_test_prop_pool()
 	_test_rerolls()
-	_test_ammo_and_finding()
+	_test_finding()
 	_test_dealing_roles()
 	_test_decoys()
 	_test_rules_match_the_room()
 	_test_spark_schedule()
-	_test_paint_fade()
 	await _test_bale_jumps_onto_stack()
 	await _test_seeker_jumps_onto_stack()
 	await _test_jump_height()
 	await _test_rake_leans_on_lock()
-	await _test_paintball_hits()
-	await _test_paint_lands_on_round_props()
+	await _test_lasso()
+	await _test_lasso_stops_at_round_props()
 	await _test_edge_flash()
 	await _test_phone_controls_after_turning()
 	await _test_bots_play_a_round()
@@ -102,18 +101,16 @@ func _test_rerolls() -> void:
 	check(seen.size() == HideRules.PROPS.size(), "random props reach every prop", str(seen.keys()))
 
 
-func _test_ammo_and_finding() -> void:
+func _test_finding() -> void:
 	var r := _rng(5)
 	var st := HideRules.setup(["a", "b", "c", "d"], 1000.0, r)
 	var seek := 1000.0 + HideRules.HIDE_MS + 1.0
 	var sk := _seeker_of(st)
 	var h: String = st["hidersAtStart"][0]
-	check(HideRules.action(st, sk, {"type": "shoot"}, 2000.0, r).has("error"), "no paint in the hide phase")
-	st = HideRules.action(st, sk, {"type": "shoot"}, seek, r)["state"]
-	check(int(st["members"][sk]["ammo"]) == HideRules.START_AMMO - 1, "100 paintballs to spend", str(st["members"][sk]["ammo"]))
+	check(not st["members"][sk].has("ammo"), "farmers have no ammo to run out of (the lasso)")
+	check(HideRules.action(st, sk, {"type": "find", "hider": h}, 2000.0, r).has("error"), "no catching in the hide phase")
 	st = HideRules.action(st, sk, {"type": "find", "hider": h}, seek + 10, r)["state"]
-	check(int(st["members"][sk]["ammo"]) == HideRules.START_AMMO - 1 + HideRules.AMMO_PER_FIND, "a find gives +3")
-	check(st["members"][h]["role"] == "seeker" and int(st["members"][h]["ammo"]) == HideRules.START_AMMO, "a found hider joins the seekers with fresh paint")
+	check(st["members"][h]["role"] == "seeker", "a caught hider joins the farmers")
 	check(HideRules.action(st, sk, {"type": "find", "hider": h}, seek + 20, r).has("error"), "a found hider can't be found twice")
 	var other: String = st["hidersAtStart"][1]
 	st = HideRules.action(st, "a" if sk != "a" else "b", {"type": "find", "hider": other, "as": sk}, seek + 30, r)["state"]
@@ -125,10 +122,6 @@ func _test_ammo_and_finding() -> void:
 	check(int(next["round"]) == 2 and next["winner"] == null and next["scores"] == st["scores"], "then a new round deals again, scores kept")
 	var t2 := HideRules.setup(["a", "b"], 0.0, _rng(3))
 	check(HideRules.tick(t2, HideRules.HIDE_MS + HideRules.SEEK_MS, r)["winner"] == "hiders", "hiders win when time runs out")
-	var sk2 := _seeker_of(t2)
-	t2["members"][sk2]["ammo"] = 1
-	t2 = HideRules.action(t2, sk2, {"type": "shoot"}, HideRules.HIDE_MS + 5, r)["state"]
-	check(t2["winner"] == "hiders", "hiders win when every seeker is out of paint")
 
 
 func _test_decoys() -> void:
@@ -142,7 +135,7 @@ func _test_decoys() -> void:
 	check(HideRules.action(st, h, {"type": "decoy", "at": [0, 0, 0], "q": [0, 0, 0, 1]}, 2000.0, r).has("error"), "and no more")
 	var seek := 1000.0 + HideRules.HIDE_MS + 1.0
 	st = HideRules.action(st, sk, {"type": "pop", "decoy": st["decoys"][0]["id"]}, seek, r)["state"]
-	check(st["decoys"].size() == 2, "a seeker painting a decoy pops it")
+	check(st["decoys"].size() == 2, "a farmer lassoing a decoy pops it")
 
 
 func _test_dealing_roles() -> void:
@@ -170,7 +163,7 @@ func _test_rules_match_the_room() -> void:
 		var m := re.search(ts)
 		return float(m.get_string(1).replace("_", "")) if m else -1.0
 	var pairs := {"DECOYS": HideRules.DECOYS, "HIDE_MS": HideRules.HIDE_MS, "SEEK_MS": HideRules.SEEK_MS, "RESULTS_MS": HideRules.RESULTS_MS,
-		"START_AMMO": HideRules.START_AMMO, "AMMO_PER_FIND": HideRules.AMMO_PER_FIND, "REROLLS": HideRules.REROLLS}
+		"REROLLS": HideRules.REROLLS}
 	var bad := []
 	for k in pairs:
 		if num.call(k) != float(pairs[k]):
@@ -201,12 +194,6 @@ func _test_spark_schedule() -> void:
 	copy["seed"] = float(st["seed"])      # as it arrives from the room (JSON)
 	copy["hidersAtStart"].reverse()
 	check(str(HideRules.bursts(copy)) == str(bl), "every phone works out the same schedule")
-
-
-func _test_paint_fade() -> void:
-	check(HideRules.paint_alpha(0) == 1.0 and HideRules.paint_alpha(20) == 1.0, "paint is bright for 20 s")
-	check(is_equal_approx(HideRules.paint_alpha(30), 0.5), "then fades", str(HideRules.paint_alpha(30)))
-	check(HideRules.paint_alpha(40) == 0.0, "and is gone at 40 s")
 
 
 ## A world with a floor and a double stack of bales at the origin.
@@ -308,7 +295,10 @@ func _test_rake_leans_on_lock() -> void:
 	w.free()
 
 
-func _test_paintball_hits() -> void:
+## The lasso flies out, stops at the first thing it touches (a hider, a
+## scenery prop) and reels back in; with nothing in reach it stops at the
+## end of the rope.
+func _test_lasso() -> void:
 	var w := _world()
 	var h := Player.new()
 	h.role = "hider"
@@ -316,26 +306,29 @@ func _test_paintball_hits() -> void:
 	w.add_child(h)
 	h.place(Transform3D(Basis(), Vector3(0, 0, -6)))
 	var got := []
-	var shot := Paint.fire(w, Transform3D(Basis(), Vector3(0, 0.6, -2)), Color.RED, RID())
-	shot.hit.connect(func(c, _p, _n): got.append(c))
-	var shot2 := Paint.fire(w, Transform3D(Basis(), Vector3(0, 0.6, 3)), Color.BLUE, RID())
-	shot2.hit.connect(func(c, _p, _n): got.append(c))
+	var back := []
+	var l := Lasso.throw(w, Transform3D(Basis(), Vector3(0, 0.6, -2)), RID())
+	l.hit.connect(func(c, _p, _n): got.append(c))
+	l.done.connect(func(): back.append(1))
+	var l2 := Lasso.throw(w, Transform3D(Basis(), Vector3(0, 0.6, 3)), RID())
+	l2.hit.connect(func(c, _p, _n): got.append(c))
 	await _frames(30)
-	check(got.size() == 2, "both paintballs hit something", str(got.size()))
-	check(got.has(h), "a paintball hits a hider")
-	check(got.any(func(c): return c is StaticBody3D and c.get_meta("prop", "") == "bale"), "and a scenery prop")
+	check(got.size() == 2, "both lassos stop at something", str(got.size()))
+	check(got.has(h) and l.caught, "the lasso catches a hider")
+	check(got.any(func(c): return c is StaticBody3D and c.get_meta("prop", "") == "bale"), "and stops at a scenery prop")
+	await _frames(90)
+	check(back.size() == 1 and not is_instance_valid(l), "then reels back in", str(back.size()))
 	var far := []
-	var shot3 := Paint.fire(w, Transform3D(Basis(Vector3.UP, PI / 2), Vector3(0, 1.5, 10)), Color.RED, RID())
-	shot3.hit.connect(func(c, _p, _n): far.append(c))
+	var l3 := Lasso.throw(w, Transform3D(Basis(Vector3.UP, PI / 2), Vector3(0, 1.5, 10)), RID())
+	l3.hit.connect(func(c, _p, _n): far.append(c))
 	await _frames(60)
-	check(far.is_empty() and not is_instance_valid(shot3), "paintballs stop after their range", str(far))
+	check(far.size() == 1 and far[0] == null, "with nothing in reach it stops at the rope's end", str(far))
 	w.free()
 
 
-## Paint used to stop at the corners of a box around round props and hang
-## in the air. Shoot each round prop on the diagonal: the hit must be on its
-## round surface, and its shape must match its model.
-func _test_paint_lands_on_round_props() -> void:
+## The loop must stop on round props' surfaces (their shapes match their
+## models), not at the corners of a box around them.
+func _test_lasso_stops_at_round_props() -> void:
 	var bad := []
 	for kind in Props.ROUND:
 		var w := Node3D.new()
@@ -348,9 +341,10 @@ func _test_paint_lands_on_round_props() -> void:
 		var h := Props.size(kind).y
 		var got := []
 		var from := Vector3(2, h * 0.5, 2)
-		var shot := Paint.fire(w, Transform3D(Basis.looking_at(Vector3(0, h * 0.5, 0) - from), from), Color.RED, RID())
-		shot.velocity = (Vector3(0, h * 0.5, 0) - shot.global_position).normalized() * Paint.SPEED
-		shot.hit.connect(func(_c, p, _n): got.append(p))
+		var l := Lasso.throw(w, Transform3D(Basis.looking_at(Vector3(0, h * 0.5, 0) - from), from), RID())
+		l._path = PackedVector3Array([from])
+		l._vel = (Vector3(0, h * 0.5, 0) - from).normalized() * Lasso.SPEED
+		l.hit.connect(func(_c, p, _n): got.append(p))
 		for i in 20:
 			await physics_frame
 		if got.is_empty():
@@ -358,11 +352,10 @@ func _test_paint_lands_on_round_props() -> void:
 		else:
 			var p: Vector3 = got[0]
 			var d := Vector2(p.x, p.z).length()
-			if absf(d - r) > 0.04:
+			if absf(d - r) > 0.05:
 				bad.append("%s hit %.2f from the middle, surface at %.2f" % [kind, d, r])
 		w.free()
-	check(bad.is_empty(), "paint lands on round props' surfaces (trash can, bucket, tire)", str(bad))
-	check(Props.splat_size("bucket") < 0.3 and Props.splat_size("bale") <= 0.45, "splats are sized to the prop", "bucket %.2f bale %.2f" % [Props.splat_size("bucket"), Props.splat_size("bale")])
+	check(bad.is_empty(), "the lasso stops on round props' surfaces (trash can, bucket, tire)", str(bad))
 
 
 func _test_edge_flash() -> void:
@@ -442,7 +435,7 @@ func _test_phone_controls_after_turning() -> void:
 	c._process(0.016)
 	check(c._stick_finger == 1 and c.input.move.y > 0.5, "a new thumb takes over a stick left held", "finger %d move %v" % [c._stick_finger, c.input.move])
 	c.set_role("seeker")
-	check(c._buttons.has("fire") and c._buttons["fire"]["label"] == "Shoot", "seekers get Shoot")
+	check(c._buttons.has("fire") and c._buttons["fire"]["label"] == "Lasso", "farmers get Lasso")
 	vp.free()
 
 
@@ -486,9 +479,9 @@ func _test_bots_play_a_round() -> void:
 			found_at = i / 60.0
 			break
 	var st: Dictionary = game.session.state
-	var shots: int = HideRules.START_AMMO - int(st["members"][seeker_id]["ammo"]) + HideRules.AMMO_PER_FIND * st["finds"].size()
+	var shots: int = int(game.throws.get(seeker_id, 0))
 	check(travelled > 15.0, "the seeker bot walks the farm", "%.0f m" % travelled)
-	check(shots >= 1, "and paints things", "%d shots" % shots)
+	check(shots >= 1, "and throws its lasso at things", "%d throws" % shots)
 	check(found_at > 0.0, "and finds a hider within the round", "after %.0f s" % found_at)
 	# Grass: tufts across the lawn, none indoors or on the driveway, the
 	# long ones against the walls.

@@ -3,7 +3,7 @@ extends RefCounted
 ## H0's test barn (design doc 16): a barn you can walk into, a hayloft
 ## up a ramp, stalls, and the yard by the doors, dressed with every prop in
 ## the pool. Scenery copies of each prop are one MultiMesh (one draw call
-## per kind) with a solid box each, so paint can land on them.
+## per kind) with a solid box each, so the lasso stops at them.
 
 const LAYER_WORLD := 1
 const LAYER_PLAYERS := 2
@@ -751,7 +751,7 @@ static func _silo(b: Surfaces.Builder, solid: StaticBody3D) -> void:
 	solid.add_child(cs)
 
 
-## A solid box for one scenery prop. Paint sticks to it.
+## A solid box for one scenery prop. The lasso stops at it.
 static func prop_body(kind: String, xf: Transform3D) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = LAYER_PROPS

@@ -1,6 +1,6 @@
 class_name Hud
 extends CanvasLayer
-## Timer, next-spark countdown, ammo or rerolls, crosshair, toasts, the
+## Timer, next-spark countdown, hiders left or rerolls, crosshair, toasts, the
 ## seekers' blindfold in the hide phase, and the hider's edge flash.
 
 ## Shown on phones with the touch diagnostics, so a screenshot says which build it is.
@@ -140,9 +140,8 @@ func show_round(s: Dictionary, session: Session, me: Player, t: float, ph: Strin
 		_status.text = "Watching · Hiders left %d" % hiders_left
 		_status.add_theme_color_override("font_color", Color.WHITE)
 	elif me.role == "seeker":
-		var ammo := int(mine["ammo"])
-		_status.text = "Seeker · Paintballs %d · Hiders left %d" % [ammo, hiders_left]
-		_status.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if ammo <= 10 else Color.WHITE)
+		_status.text = "Farmer · Lasso · Hiders left %d" % hiders_left
+		_status.add_theme_color_override("font_color", Color.WHITE)
 	else:
 		_status.text = "%s · Prop switches %d · Decoys %d · %s" % [Props.display_name(me.kind), int(mine["rerolls"]), int(mine.get("decoys", 0)), "Locked" if me.locked else "Unlocked"]
 		_status.add_theme_color_override("font_color", Color.WHITE)
@@ -159,7 +158,7 @@ func show_round(s: Dictionary, session: Session, me: Player, t: float, ph: Strin
 	if touch:
 		_help.text = "%s · %s\n%s" % [VERSION, controls.diagnostics(), perf_line()]
 	elif me.role == "seeker":
-		_help.text = "" if touch else "Click to look around\nWASD move · Space jump\nClick to shoot"
+		_help.text = "" if touch else "Click to look around\nWASD move · Space jump\nClick to throw the lasso"
 	else:
 		_help.text = "" if touch else "Click to look around\nWASD move · Space jump\nF switch prop · R lock · Q decoy"
 

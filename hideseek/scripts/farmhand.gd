@@ -2,7 +2,7 @@ class_name Farmhand
 extends Node3D
 ## How other players see a seeker (owner, 2026-11-27): a cute chibi
 ## farmhand: big round head, straw hat, denim overalls, rubber boots, a
-## paintball marker with a pink hopper. Each player has their own colour
+## coiled lasso in the right hand (Night at the Barn). Each player has their own colour
 ## (shirt, hat band, boots). Blush is a faint tint in the face's colours,
 ## not a separate shape.
 ##
@@ -18,6 +18,7 @@ const COLOURS := {
 	"Cocoa": Color(0.55, 0.36, 0.24),
 }
 
+const ROPE := Color(0.78, 0.62, 0.38)
 const SKIN := Color(0.98, 0.8, 0.66)
 const BLUSH := Color(1.0, 0.55, 0.55)
 const DENIM := Color(0.3, 0.45, 0.72)
@@ -32,6 +33,7 @@ var _body: Node3D                # bobs, rolls, squashes
 var _hips: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _arms: Array[Node3D] = []
+var _throw := 0.0            # s left of the throwing swing
 var _head: Node3D
 var _phase := 0.0
 var _amount := 0.0
@@ -73,13 +75,17 @@ func _ready() -> void:
 		_body.add_child(arm)
 		arm.add_child(_mi(parts["arm_l" if side < 0 else "arm_r"]))
 		_arms.append(arm)
-	_body.add_child(_mi(parts["marker"]))
 
 
 func _mi(m: Mesh) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
 	return mi
+
+
+## Swing the right arm up and forward: throwing the lasso.
+func throw() -> void:
+	_throw = 0.45
 
 
 ## Call every frame with where the body is. `on_floor`: 1 on the ground,
@@ -101,6 +107,11 @@ func animate(delta: float, pos: Vector3, on_floor := -1) -> void:
 		_hips[i].rotation.x = deg_to_rad(32.0) * s * a
 		_knees[i].rotation.x = -deg_to_rad(48.0) * maxf(0.0, sin(_phase + (0.0 if i == 0 else PI) - 0.9)) * a
 		_arms[i].rotation.x = deg_to_rad(10.0) * -s * a
+	# Throwing: the right arm winds back a little, then swings up and out.
+	if _throw > 0.0:
+		_throw = maxf(0.0, _throw - delta)
+		var u := 1.0 - _throw / 0.45
+		_arms[1].rotation.x = -0.5 * sin(minf(u / 0.25, 1.0) * PI) if u < 0.25 else 2.3 * sin((u - 0.25) / 0.75 * PI)
 	# Bob up on each step, roll a touch side to side.
 	var bob := absf(sin(_phase)) * 0.06 * a
 	_body.position.y = bob
@@ -166,18 +177,17 @@ static func _parts(shirt: Color) -> Dictionary:
 	_capsule(sh, Vector3.ZERO, Vector3(0, -0.16, 0), 0.055, DENIM)
 	_ellipsoid(sh, Vector3(0, -0.18, -0.04), Vector3(0.075, 0.06, 0.11), boot)
 	out["shin"] = _end(sh)
-	# Arms (pivot at the shoulder) reaching forward to hold the marker.
+	# Arms (pivot at the shoulder) hanging a little forward; the right hand
+	# holds a coil of rope (the lasso).
 	for side in [-1.0, 1.0]:
 		var ar := _begin()
-		var hand := Vector3(-side * 0.07, -0.14, -0.24)
+		var hand := Vector3(-side * 0.03, -0.24, -0.1)
 		_capsule(ar, Vector3.ZERO, hand, 0.055, shirt)
 		_ellipsoid(ar, hand, Vector3(0.06, 0.06, 0.06), SKIN)
+		if side > 0:
+			for k in 3:
+				_ring(ar, hand + Vector3(0.05 + k * 0.012, -0.08, 0), 0.1 - k * 0.012, 0.014, ROPE)
 		out["arm_l" if side < 0 else "arm_r"] = _end(ar)
-	var mk := _begin()
-	_box(mk, Vector3(0, 0.6, -0.34), Vector3(0.06, 0.09, 0.28), Color(0.16, 0.17, 0.2))
-	_cyl_z(mk, Vector3(0, 0.62, -0.54), 0.025, 0.16, Color(0.16, 0.17, 0.2))
-	_ellipsoid(mk, Vector3(0, 0.7, -0.3), Vector3(0.07, 0.06, 0.07), Color(0.98, 0.42, 0.65))
-	out["marker"] = _end(mk)
 	_meshes[key] = out
 	return out
 
@@ -221,6 +231,26 @@ static func _ellipsoid(st: SurfaceTool, at: Vector3, r: Vector3, col: Color, fac
 		st.set_uv(Vector2.ZERO)
 		st.set_normal((norms[i] / r).normalized())
 		st.add_vertex(at * S + p)
+
+
+## A ring of rope standing in the y-z plane (a coil hanging from the hand).
+static func _ring(st: SurfaceTool, at: Vector3, r: float, tube: float, col: Color) -> void:
+	var segs := 14
+	var sides := 5
+	for i in segs:
+		for j in sides:
+			var q := []
+			for di in [0, 1]:
+				for dj in [0, 1]:
+					var a: float = TAU * (i + di) / segs
+					var b: float = TAU * (j + dj) / sides
+					var c := Vector3(0, cos(a), sin(a)) * r
+					var n := Vector3(sin(b), cos(b) * cos(a), cos(b) * sin(a))
+					q.append([(at + c + n * tube) * S, n])
+			for k in [0, 1, 3, 0, 3, 2]:
+				st.set_color(col)
+				st.set_normal(q[k][1])
+				st.add_vertex(q[k][0])
 
 
 static func _box(st: SurfaceTool, at: Vector3, half: Vector3, col: Color) -> void:

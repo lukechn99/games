@@ -6,7 +6,7 @@ extends RefCounted
 ## both have tests. Times in the state are host-clock milliseconds.
 ##
 ## State: {round, seed, startAt, hideMs, seekMs, seats, members{id: {role,
-## prop, rerolls, decoys, ammo, foundAt}}, hidersAtStart, finds, decoys[{id,
+## prop, rerolls, decoys, foundAt}}, hidersAtStart, finds, decoys[{id,
 ## by, prop, at, q}], scores, winner, overAt, sought}
 
 const HIDE_MS := 45000.0
@@ -17,12 +17,8 @@ const SPARK_EVERY := 25.0
 const SPARK_EVERY_FINAL := 15.0
 const SPARK_GAP := 1.0           # hiders spark one at a time
 const WARNING := 5.0             # edge flash before your own burst
-const START_AMMO := 100
-const AMMO_PER_FIND := 3
 const REROLLS := 2
 const DECOYS := 3
-const PAINT_BRIGHT := 20.0
-const PAINT_FADE := 20.0
 const JUMP_HEIGHT := 1.3
 
 ## Same order as PROPS in rules.ts.
@@ -62,7 +58,7 @@ static func deal(prev: Dictionary, now: float, rng: RandomNumberGenerator) -> Di
 	for id in seats:
 		var seeker := seekers.has(id)
 		members[id] = {"role": "seeker" if seeker else "hider", "prop": "" if seeker else random_prop(rng),
-			"rerolls": 0 if seeker else REROLLS, "decoys": 0 if seeker else DECOYS, "ammo": START_AMMO if seeker else 0, "foundAt": null}
+			"rerolls": 0 if seeker else REROLLS, "decoys": 0 if seeker else DECOYS, "foundAt": null}
 		if seeker:
 			sought[id] = int(sought.get(id, 0)) + 1
 	return {"round": int(prev["round"]) + 1, "seed": rng.randi_range(0, 999999999), "startAt": now,
@@ -94,9 +90,6 @@ static func decide(s: Dictionary, now: float) -> String:
 	if ids(s, "hider").is_empty():
 		return "seekers"
 	if t >= float(s["hideMs"]) + float(s["seekMs"]):
-		return "hiders"
-	var seekers := ids(s, "seeker")
-	if not seekers.is_empty() and seekers.all(func(id): return int(s["members"][id]["ammo"]) <= 0):
 		return "hiders"
 	return ""
 
@@ -136,19 +129,13 @@ static func action(s: Dictionary, pid: String, a: Dictionary, now: float, rng: R
 			if left.size() == n["decoys"].size():
 				return {"error": "No such decoy."}
 			n["decoys"] = left
-		"shoot":
-			if m["role"] != "seeker" or ph != "seek" or int(m["ammo"]) <= 0:
-				return {"error": "Can't shoot now."}
-			m["ammo"] = int(m["ammo"]) - 1
 		"find":
 			var hid := str(a.get("hider", ""))
 			if m["role"] != "seeker" or ph != "seek" or not n["members"].has(hid) or n["members"][hid]["role"] != "hider":
 				return {"error": "Not a hider."}
 			var at := elapsed(s, now)
-			m["ammo"] = int(m["ammo"]) + AMMO_PER_FIND
 			var h: Dictionary = n["members"][hid]
 			h["role"] = "seeker"
-			h["ammo"] = START_AMMO
 			h["foundAt"] = at
 			n["finds"].append({"seeker": who, "hider": hid, "at": at})
 		_:
@@ -250,13 +237,6 @@ static func time_to_next_cycle(s: Dictionary, t: float) -> float:
 		if hide_s + c > t:
 			return hide_s + c - t
 	return INF
-
-
-## 1 while fresh, then fading to 0 (design 7).
-static func paint_alpha(age: float) -> float:
-	if age <= PAINT_BRIGHT:
-		return 1.0
-	return clampf(1.0 - (age - PAINT_BRIGHT) / PAINT_FADE, 0.0, 1.0)
 
 
 ## Speed needed to jump JUMP_HEIGHT under `gravity`.

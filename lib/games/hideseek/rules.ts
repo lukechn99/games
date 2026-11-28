@@ -1,12 +1,13 @@
 import type { GameModule, PlayerId, RuleResult } from '@/lib/engine/types'
 
 /**
- * Hide and Seek (docs/hideseek/DESIGN.md, section 13).
+ * Night at the Barn, the prop-hunt game (was Hide and Seek; internal id
+ * still 'hideseek'; docs/hideseek/DESIGN.md, section 13).
  *
  * The round runs in the Godot game embedded in the room page. These rules
  * hold what everyone must agree on: who seeks, each hider's prop, rerolls,
- * paintballs, who has been found, the round clock and the scores. Positions
- * and paintball flights are too fast for the rules: they go player to player
+ * decoys, who has been found, the round clock and the scores. Positions
+ * and lasso throws are too fast for the rules: they go player to player
  * through the room's relay. The game's solo practice mirrors these rules in
  * hideseek/scripts/rules.gd; keep the two in step (tests on both sides).
  *
@@ -20,8 +21,6 @@ export type PropKind = (typeof PROPS)[number]
 export const HIDE_MS = 45_000
 export const SEEK_MS = 180_000
 export const RESULTS_MS = 8_000
-export const START_AMMO = 100
-export const AMMO_PER_FIND = 3
 export const REROLLS = 2
 export const DECOYS = 3
 
@@ -32,7 +31,6 @@ export interface Member {
   rerolls: number
   /** Decoys left to drop this round (hiders). */
   decoys: number
-  ammo: number
   /** Ms into the round when found, or null. */
   foundAt: number | null
 }
@@ -50,7 +48,7 @@ export interface HideSeekState {
   /** Hiders when the round began: the spark schedule is built from these. */
   hidersAtStart: PlayerId[]
   finds: { seeker: PlayerId; hider: PlayerId; at: number }[]
-  /** Copies of hiders' props dropped as decoys; painting one pops it. */
+  /** Copies of hiders' props dropped as decoys; lassoing one pops it. */
   decoys: Decoy[]
   /** Match points (design 5). */
   scores: Record<PlayerId, number>
@@ -74,7 +72,6 @@ export type HideSeekAction =
   | { type: 'reroll'; as?: PlayerId }
   | { type: 'decoy'; at: [number, number, number]; q: [number, number, number, number]; as?: PlayerId }
   | { type: 'pop'; decoy: string; as?: PlayerId }
-  | { type: 'shoot'; as?: PlayerId }
   | { type: 'find'; hider: PlayerId; as?: PlayerId }
 
 export type HideSeekView = HideSeekState & { me: PlayerId | null }
@@ -106,7 +103,6 @@ function deal(s: Pick<HideSeekState, 'seats' | 'scores' | 'sought'> & { round: n
       prop: seeker ? '' : randomProp(random),
       rerolls: seeker ? 0 : REROLLS,
       decoys: seeker ? 0 : DECOYS,
-      ammo: seeker ? START_AMMO : 0,
       foundAt: null,
     }
   }
@@ -148,8 +144,6 @@ export function decide(s: HideSeekState, now: number): 'seekers' | 'hiders' | nu
   const hiders = ids.filter((id) => s.members[id]!.role === 'hider')
   if (hiders.length === 0) return 'seekers'
   if (t >= s.hideMs + s.seekMs) return 'hiders'
-  const seekers = ids.filter((id) => s.members[id]!.role === 'seeker')
-  if (seekers.length > 0 && seekers.every((id) => s.members[id]!.ammo <= 0)) return 'hiders'
   return null
 }
 
@@ -169,8 +163,8 @@ function score(s: HideSeekState, now: number): Record<PlayerId, number> {
 
 export const hideSeek: GameModule<HideSeekState, HideSeekAction, HideSeekView> = {
   id: 'hideseek',
-  name: 'Hide and Seek',
-  description: 'Prop hunt on a farm: hiders become barn objects, seekers hunt them with paintballs.',
+  name: 'Night at the Barn',
+  description: 'Prop hunt on a farm: hiders become barn objects, farmers rope them with a lasso.',
   // Someone has to hide: at least two, and computer players count.
   minPlayers: 2,
   maxPlayers: 10,
@@ -208,12 +202,6 @@ export const hideSeek: GameModule<HideSeekState, HideSeekAction, HideSeekView> =
         if (!s.decoys.some((d) => d.id === a.decoy)) return { error: 'No such decoy.' }
         return { state: { ...s, decoys: s.decoys.filter((d) => d.id !== a.decoy) } }
       }
-      case 'shoot': {
-        if (m.role !== 'seeker') return { error: 'Only seekers shoot.' }
-        if (ph !== 'seek') return { error: 'Wait for the seek phase.' }
-        if (m.ammo <= 0) return { error: 'Out of paint.' }
-        return { state: settle({ ...s, members: { ...s.members, [who]: { ...m, ammo: m.ammo - 1 } } }, ctx.now) }
-      }
       case 'find': {
         if (m.role !== 'seeker') return { error: 'Only seekers find.' }
         if (ph !== 'seek') return { error: 'Wait for the seek phase.' }
@@ -222,9 +210,8 @@ export const hideSeek: GameModule<HideSeekState, HideSeekAction, HideSeekView> =
         const at = elapsed(s, ctx.now)
         const members = {
           ...s.members,
-          [who]: { ...m, ammo: m.ammo + AMMO_PER_FIND },
-          // A found hider joins the seekers, with fresh paint.
-          [a.hider]: { ...h, role: 'seeker' as const, ammo: START_AMMO, foundAt: at },
+          // A found hider joins the seekers.
+          [a.hider]: { ...h, role: 'seeker' as const, foundAt: at },
         }
         return { state: settle({ ...s, members, finds: [...s.finds, { seeker: who, hider: a.hider, at }] }, ctx.now) }
       }

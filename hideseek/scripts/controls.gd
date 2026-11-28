@@ -84,7 +84,7 @@ func _layout() -> void:
 	# lagged and stuttered (owner's report) while looking around was fine.
 	var br := s - Vector2(130, 160) * u
 	if role == "seeker":
-		_buttons["fire"] = {"at": br, "r": 62 * u, "label": "Shoot"}
+		_buttons["fire"] = {"at": br, "r": 62 * u, "label": "Lasso"}
 	else:
 		_buttons["reroll"] = {"at": br, "r": 50 * u, "label": "Switch prop"}
 		_buttons["lock"] = {"at": br + Vector2(-20, -135) * u, "r": 40 * u, "label": "Lock"}

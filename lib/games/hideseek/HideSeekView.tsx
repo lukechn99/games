@@ -66,7 +66,7 @@ export default function HideSeekView({ view, snapshot, me, isHost, act, hostNow 
   return (
     <iframe
       ref={frame}
-      title="Hide and Seek"
+      title="Night at the Barn"
       src={`${BASE}/hideseek/index.html?room=1`}
       className="block w-full border-0 bg-[#88c6f2]"
       style={{ height: 'calc(100dvh - var(--shell-head, 0px))' }}

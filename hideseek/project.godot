@@ -1,11 +1,11 @@
 ; Engine configuration file.
-; Hide and Seek for Game Night. See docs/hideseek/DESIGN.md.
+; Night at the Barn (was Hide and Seek) for Game Night. See docs/hideseek/DESIGN.md.
 
 config_version=5
 
 [application]
 
-config/name="Hide and Seek"
+config/name="Night at the Barn"
 config/description="Prop hunt on a farm, for Game Night."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")

@@ -5,7 +5,7 @@ extends RefCounted
 var move := Vector2.ZERO     # x right, y forward, length up to 1
 var look := Vector2.ZERO     # radians to turn: x yaw, y pitch
 var jump := false
-var fire := false            # seekers: paintball
+var fire := false            # farmers: throw the lasso
 var reroll := false          # hiders
 var lock := false            # hiders
 var decoy := false           # hiders

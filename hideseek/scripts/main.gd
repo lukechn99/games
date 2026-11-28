@@ -1,17 +1,17 @@
 extends Node3D
-## Hide and Seek (design doc). The round comes from a Session: the Game
+## Night at the Barn (was Hide and Seek; design doc). The round comes from a Session: the Game
 ## Night room's rules (?room=1) or solo practice (you and three bots, the
 ## same rules run here). Every round deals roles at random.
 ##
 ## Everyone in the round is a Player node: you (controlled, with the
 ## camera), other people (following their relayed positions), and bots
 ## (driven by Bots brains, only on the host's game; others see them through
-## the host's relay). Positions go out ~12 times a second; each paintball
-## shot is relayed so everyone sees it fly and splat; whoever fired decides
-## whether it found someone and tells the rules.
+## the host's relay). Positions go out ~12 times a second; each lasso
+## throw is relayed so everyone sees the rope fly; whoever threw decides
+## whether it caught someone and tells the rules.
 ##
 ## Test links (practice): ?role=hider|seeker, ?hide=SECONDS, ?t=SECONDS
-## (start the clock there), ?bots=N, ?at=X,Z[,Y]&look=YAW,PITCH (degrees),
+## (start the clock there), ?slow=K (game speed, for pictures), ?bots=N, ?at=X,Z[,Y]&look=YAW,PITCH (degrees),
 ## ?seed=N, ?sparknow, ?relief=off, ?shadows=off, ?grass=off, ?lamps=off (each =on to
 ## force it where there is no graphics card), ?ambient=E&sunscale=K.
 
@@ -26,10 +26,10 @@ var brains := {}                 # id -> Bots.Seeker | Bots.Hider (host only)
 var bursts: Array = []
 var _round := -1
 var _next_burst := 0
-var _paint_root: Node3D
 var _rng := RandomNumberGenerator.new()
 var _query := {}
-var _fire_cool := 0.0
+var _lassos := {}                # id -> Lasso out now (one each)
+var throws := {}                 # id -> lassos thrown this game (tests)
 var _send_t := 0.0
 var _warm := 0
 var _warm_nodes: Array[Node] = []
@@ -51,6 +51,9 @@ func _ready() -> void:
 	# leave out the extras so the game still runs at a few frames a second.
 	# Real phones and computers never take this path.
 	var soft := _software_drawing()
+	if soft:
+		# Draw the 3D view at half size: pixels are most of the cost there.
+		get_viewport().scaling_3d_scale = 0.5
 	var extra := "off" if soft else "on"
 	Props.relief = _query.get("relief", "on") != "off"
 	Meadow.enabled = _query.get("grass", extra) != "off"
@@ -62,9 +65,6 @@ func _ready() -> void:
 	for body in get_node("Scenery").get_children():
 		if body is StaticBody3D:
 			_scenery.append([body, body.global_position + body.global_basis.y * Props.size(body.get_meta("prop")).y * 0.5])
-	_paint_root = Node3D.new()
-	_paint_root.name = "Paint"
-	add_child(_paint_root)
 	hud = Hud.new()
 	add_child(hud)
 	hud.shadows_on = shadows
@@ -82,6 +82,8 @@ func _ready() -> void:
 	_rng.seed = hash(["game", int(_query.get("seed", "0"))])
 	if _query.has("lineup"):
 		_lineup()
+	if _query.has("slow"):
+		Engine.time_scale = clampf(float(_query["slow"]), 0.05, 1.0)   # for pictures
 	hud.toast("Joining the round…" if in_room else "Practice: you and %d bots" % int(_query.get("bots", "3")), 3.0)
 	hud.cover(true)
 	_warm = 12
@@ -168,8 +170,10 @@ func _new_round() -> void:
 	var s := session.state
 	_round = int(s["round"])
 	_shown_over = false
-	for c in _paint_root.get_children():
-		c.queue_free()
+	for l in _lassos.values():
+		if is_instance_valid(l):
+			l.queue_free()
+	_lassos.clear()
 	for n in roster.values():
 		n.queue_free()
 	roster.clear()
@@ -225,7 +229,7 @@ func _new_round() -> void:
 		if run_bot:
 			_give_brain(id, p)
 	if me == null:
-		# Watching (joined mid-match): a seeker without paint.
+		# Watching (joined mid-match): a seeker.
 		me = Player.new()
 		me.id = session.me
 		me.role = "seeker"
@@ -342,19 +346,14 @@ func _process(delta: float) -> void:
 	var now := session.now_ms()
 	var t := _t()
 	var ph := HideRules.phase(s, now)
-	_fire_cool -= delta
 	var mine: Dictionary = s["members"].get(session.me, {})
 	me.frozen = me.role == "seeker" and ph == "hide"
 	for id in roster:
 		if brains.has(id) and roster[id].role == "seeker":
 			roster[id].frozen = ph == "hide"
 	var input := hud.controls.input
-	if input.take("fire") and me.role == "seeker" and ph == "seek" and _fire_cool <= 0 and not mine.is_empty():
-		if int(mine["ammo"]) > 0:
-			_fire_cool = 0.28
-			_shoot(session.me, me, me.aim_transform())
-		else:
-			hud.toast("Out of paint!", 1.5)
+	if input.take("fire") and me.role == "seeker" and ph == "seek" and not mine.is_empty() and not _lassos.has(session.me):
+		_throw(session.me, me, me.aim_transform())
 	if input.take("reroll") and me.role == "hider" and ph != "over":
 		if int(mine.get("rerolls", 0)) > 0:
 			session.act({"type": "reroll"})
@@ -476,29 +475,27 @@ func _sync_decoys() -> void:
 
 
 func _bot_fire(brain: Bots.Seeker, _target: Node3D, aim: Vector3, id: String) -> void:
-	var m: Dictionary = session.state["members"].get(id, {})
-	if m.is_empty() or int(m["ammo"]) <= 0:
+	if _lassos.has(id):
 		return
 	var from := brain.body.eye()
-	_shoot(id, brain.body, Transform3D(Basis.looking_at(aim - from), from))
+	_throw(id, brain.body, Transform3D(Basis.looking_at(aim - from), from))
 
 
-## Fire a paintball for `id` (you or a bot this game runs): count it with
-## the rules, show it, relay it, and report a find if it hits a hider.
-func _shoot(id: String, shooter: Player, from: Transform3D) -> void:
-	var a := {"type": "shoot"}
-	if id != session.me:
-		a["as"] = id
-	session.act(a)
-	var ci := _rng.randi_range(0, Paint.COLORS.size() - 1)
-	var p := Paint.fire(self, from, Paint.COLORS[ci], shooter.get_rid())
-	p.hit.connect(_on_paint_hit.bind(p.color, id))
-	var o := p.global_position
-	var d := p.velocity.normalized()
-	session.relay({"t": "shot", "by": id, "o": [o.x, o.y, o.z], "d": [d.x, d.y, d.z], "c": ci})
+## Throw a lasso for `id` (you or a bot this game runs): show it, relay it,
+## and tell the rules if it caught a hider or a decoy. One out at a time;
+## nothing to spend (owner, 2026-11-28).
+func _throw(id: String, thrower: Player, from: Transform3D) -> void:
+	var l := Lasso.throw(self, from, thrower.get_rid(), thrower)
+	_lassos[id] = l
+	throws[id] = int(throws.get(id, 0)) + 1
+	thrower.throw_pose()
+	l.hit.connect(_on_lasso_hit.bind(id))
+	l.done.connect(func(): _lassos.erase(id))
+	var d := -from.basis.z
+	session.relay({"t": "lasso", "by": id, "o": [from.origin.x, from.origin.y, from.origin.z], "d": [d.x, d.y, d.z]})
 
 
-func _on_paint_hit(collider: Object, point: Vector3, normal: Vector3, color: Color, by: String) -> void:
+func _on_lasso_hit(collider: Object, _point: Vector3, _normal: Vector3, by: String) -> void:
 	if collider is StaticBody3D and collider.has_meta("decoy"):
 		var a := {"type": "pop", "decoy": collider.get_meta("decoy")}
 		if by != session.me:
@@ -514,32 +511,19 @@ func _on_paint_hit(collider: Object, point: Vector3, normal: Vector3, color: Col
 		session.act(a)
 		if by == session.me:
 			hud.hit_marker()
-		return
-	if collider is Player:
-		return
-	Paint.Splat.create(_paint_root, point, normal, color, _rng, _splat_size(collider))
 
 
-func _splat_size(collider: Object) -> float:
-	if collider is Node and collider.has_meta("prop"):
-		return Props.splat_size(collider.get_meta("prop"))
-	return 0.56
-
-
-## Someone else's shot: show it fly and splat (they decide what it found).
-func _remote_shot(d: Dictionary) -> void:
+## Someone else's throw: show the rope fly (they decide what it caught).
+func _remote_lasso(d: Dictionary) -> void:
 	_shots_seen += 1
-	var shooter: Player = roster.get(str(d.get("by", "")))
+	var thrower: Player = roster.get(str(d.get("by", "")))
 	var o: Array = d["o"]
 	var dir: Array = d["d"]
 	var origin := Vector3(o[0], o[1], o[2])
 	var fwd := Vector3(dir[0], dir[1], dir[2])
-	var ci := int(d.get("c", 0)) % Paint.COLORS.size()
-	var p := Paint.fire(self, Transform3D(Basis.looking_at(fwd), origin), Paint.COLORS[ci], shooter.get_rid() if shooter else RID())
-	p.global_position = origin
-	p.hit.connect(func(c, pt, n):
-		if not c is Player and not (c is StaticBody3D and c.has_meta("decoy")):
-			Paint.Splat.create(_paint_root, pt, n, Paint.COLORS[ci], _rng, _splat_size(c)))
+	if thrower:
+		thrower.throw_pose()
+	Lasso.throw(self, Transform3D(Basis.looking_at(fwd), origin), thrower.get_rid() if thrower else RID(), thrower)
 
 
 ## A summary of what this game sees, for the end-to-end test
@@ -554,7 +538,7 @@ func _publish_debug(ph: String) -> void:
 		kinds[id] = p.kind
 		roles[id] = p.role
 	var d := {"me": session.me, "host": session.is_host, "round": _round, "phase": ph, "roles": roles, "kinds": kinds,
-		"seen": seen, "shotsSeen": _shots_seen, "sent": _sent, "got": _got, "finds": session.state.get("finds", []).size(), "bots": brains.size(), "fps": Engine.get_frames_per_second(),
+		"seen": seen, "shotsSeen": _shots_seen, "throws": int(throws.get(session.me, 0)), "sent": _sent, "got": _got, "finds": session.state.get("finds", []).size(), "bots": brains.size(), "fps": Engine.get_frames_per_second(),
 		"tris": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 		"draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)}
 	JavaScriptBridge.eval("window.hsDebug = %s" % JSON.stringify(d), true)
@@ -591,8 +575,8 @@ func _on_relay(_from: String, data: Variant) -> void:
 				var pos: Array = e["p"]
 				var q: Array = e["q"]
 				p.hear(Vector3(pos[0], pos[1], pos[2]), float(e["w"]), Quaternion(q[0], q[1], q[2], q[3]).normalized(), bool(e.get("l", false)))
-		"shot":
-			_remote_shot(data)
+		"lasso":
+			_remote_lasso(data)
 
 
 ## Is `xf` a free place for `body`'s prop (nothing in the way, something
@@ -625,14 +609,14 @@ func _results(s: Dictionary) -> String:
 	return "\n".join(lines)
 
 
-## Draw a burst, a splat and a paintball once behind the loading cover, so
-## their shaders are compiled before play (racing LEARNINGS).
+## Draw a burst and a lasso once behind the loading cover, so their
+## shaders are compiled before play (racing LEARNINGS).
 func _warm_up() -> void:
 	var cam := me.aim_transform()
 	var ahead := cam.origin - cam.basis.z * 3.0
-	var p := Paint.fire(self, cam, Paint.COLORS[1], me.get_rid())
-	p.set_physics_process(false)
-	_warm_nodes = [Sparks.burst(self, ahead), Paint.Splat.create(self, ahead, cam.basis.z, Paint.COLORS[0], _rng), p]
+	var l := Lasso.throw(self, cam, me.get_rid())
+	l.set_physics_process(false)
+	_warm_nodes = [Sparks.burst(self, ahead), l]
 
 
 func _warm_up_done() -> void:

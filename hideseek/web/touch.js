@@ -1,4 +1,4 @@
-// Hide and Seek's phone controls, drawn and handled by the page (not by
+// Night at the Barn's phone controls, drawn and handled by the page (not by
 // Godot): a movement stick on the left and buttons on the right.
 //
 // The stick is nipplejs (nipplejs.js, loaded before this file), an
@@ -91,7 +91,7 @@
   window.addEventListener('blur', function () { held = false; move = { x: 0, y: 0 } })
 
   var LAYOUTS = {
-    seeker: [['fire', 'Shoot', 124, 0, 0], ['jump', 'Jump', 92, -150, 30]],
+    seeker: [['fire', 'Lasso', 124, 0, 0], ['jump', 'Jump', 92, -150, 30]],
     hider: [['reroll', 'Switch<br>prop', 100, 0, 0], ['lock', 'Lock', 80, -20, -135], ['decoy', 'Decoy', 80, -130, -95], ['jump', 'Jump', 92, -150, 30]],
   }
   function layoutButtons() {

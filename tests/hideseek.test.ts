@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hideSeek, seekerCount, decide, phase, START_AMMO, AMMO_PER_FIND, HIDE_MS, SEEK_MS, RESULTS_MS, PROPS, DECOYS, type HideSeekState } from '@/lib/games/hideseek/rules'
+import { hideSeek, seekerCount, decide, phase, HIDE_MS, SEEK_MS, RESULTS_MS, PROPS, DECOYS, type HideSeekState } from '@/lib/games/hideseek/rules'
 import { getGameModule } from '@/lib/games/modules'
 import { GAME_VIEWS } from '@/lib/games/ui'
 
@@ -50,20 +50,18 @@ describe('hide and seek rules', () => {
     expect('error' in hideSeek.action(s, h, { type: 'reroll' }, ctx(4000))).toBe(true)
   })
 
-  it('paintballs: none in the hide phase, 100 to spend, +3 for a find', () => {
+  it('the lasso: no finds in the hide phase, no ammo, a caught hider joins the farmers', () => {
     let s = hideSeek.setup(['a', 'b', 'c', 'd'], ctx(1000, 5))
     const seeker = Object.keys(s.members).find((id) => s.members[id]!.role === 'seeker')!
     const hider = s.hidersAtStart[0]!
-    expect('error' in hideSeek.action(s, seeker, { type: 'shoot' }, ctx(2000))).toBe(true)
-    s = ok(hideSeek.action(s, seeker, { type: 'shoot' }, ctx(SEEK)))
-    expect(s.members[seeker]!.ammo).toBe(START_AMMO - 1)
+    expect('error' in hideSeek.action(s, seeker, { type: 'find', hider }, ctx(2000))).toBe(true)
+    expect(s.members[seeker]).not.toHaveProperty('ammo')
     s = ok(hideSeek.action(s, seeker, { type: 'find', hider }, ctx(SEEK + 10)))
-    expect(s.members[seeker]!.ammo).toBe(START_AMMO - 1 + AMMO_PER_FIND)
-    expect(s.members[hider]).toMatchObject({ role: 'seeker', ammo: START_AMMO })
+    expect(s.members[hider]).toMatchObject({ role: 'seeker', foundAt: SEEK + 10 - 1000 })
     expect('error' in hideSeek.action(s, seeker, { type: 'find', hider }, ctx(SEEK + 20))).toBe(true)
   })
 
-  it('hiders drop three decoys of their prop; a seeker painting one pops it', () => {
+  it('hiders drop three decoys of their prop; a farmer lassoing one pops it', () => {
     let s = hideSeek.setup(['a', 'b', 'c', 'd'], ctx(1000, 5))
     const h = s.hidersAtStart[0]!
     const seeker = Object.keys(s.members).find((id) => s.members[id]!.role === 'seeker')!
@@ -82,8 +80,9 @@ describe('hide and seek rules', () => {
     let s = hideSeek.setup(['a', 'bot1', 'bot2', 'bot3'], ctx(1000, 7))
     const seeker = Object.keys(s.members).find((id) => s.members[id]!.role === 'seeker')!
     const actor = seeker === 'a' ? 'bot1' : 'a'
-    s = ok(hideSeek.action(s, actor, { type: 'shoot', as: seeker }, ctx(SEEK)))
-    expect(s.members[seeker]!.ammo).toBe(START_AMMO - 1)
+    const hider = s.hidersAtStart[0]!
+    s = ok(hideSeek.action(s, actor, { type: 'find', hider, as: seeker }, ctx(SEEK)))
+    expect(s.finds).toEqual([{ seeker, hider, at: SEEK - 1000 }])
   })
 
   it('seekers win when all are found; then a new round deals again', () => {
@@ -109,14 +108,6 @@ describe('hide and seek rules', () => {
     expect(done.winner).toBe('hiders')
     const h = s.hidersAtStart[0]!
     expect(done.scores[h]).toBe(6 + 3)   // 180 s = 6 x 30 s, plus surviving
-  })
-
-  it('hiders win when every seeker is out of paint', () => {
-    let s = hideSeek.setup(['a', 'b', 'c', 'd'], ctx(1000, 13))
-    const seeker = Object.keys(s.members).find((id) => s.members[id]!.role === 'seeker')!
-    s = { ...s, members: { ...s.members, [seeker]: { ...s.members[seeker]!, ammo: 1 } } }
-    s = ok(hideSeek.action(s, seeker, { type: 'shoot' }, ctx(SEEK)))
-    expect(s.winner).toBe('hiders')
   })
 
   it('a player leaving drops out of the round', () => {

@@ -1,5 +1,5 @@
 /**
- * End-to-end test of Hide and Seek in a real room: two people in separate
+ * End-to-end test of Night at the Barn (the hide-and-seek game) in a real room: two people in separate
  * Chrome instances plus a computer player, peer to peer through a local
  * PeerJS broker (set up as for run.mjs, with the game exported to
  * public/hideseek, with mobile.js, landscape.js, net.js and touch.js copied
@@ -77,13 +77,13 @@ try {
   await guest.page.fill('#name', guest.name)
   await guest.page.getByRole('button', { name: 'Join', exact: true }).click()
   await waitPlayers(host, 2)
-  await host.page.getByRole('radio', { name: /Hide and Seek/ }).click()
+  await host.page.getByRole('radio', { name: /Night at the Barn/ }).click()
   await host.page.getByRole('button', { name: 'Add a computer player' }).click()
   await host.page.getByRole('button', { name: 'Add a computer player' }).click()
   await waitPlayers(host, 4)
   await waitPlayers(guest, 4)
-  log('two people and two computer players in a room, Hide and Seek picked')
-  await host.page.getByRole('button', { name: 'Start Hide and Seek' }).click()
+  log('two people and two computer players in a room, Night at the Barn picked')
+  await host.page.getByRole('button', { name: 'Start Night at the Barn' }).click()
 
   console.log('Round')
   const [h, g] = await Promise.all([debug(host), debug(guest)])
@@ -104,25 +104,26 @@ try {
     window.addEventListener('message', (e) => { if (e.data?.source === 'hideseek' && e.data.kind === 'relay') window.__fromGame++ })
   })
   await host.page.evaluate(() => {
-    const w = document.querySelector('iframe[title="Hide and Seek"]').contentWindow
+    const w = document.querySelector('iframe[title="Night at the Barn"]').contentWindow
     window.__toGame = 0
     w.addEventListener('message', (e) => { if (e.data?.source === 'game-night' && e.data.kind === 'relay') window.__toGame++ })
   })
   // The guest walks forward; the host should see them move there.
   const before = (await debug(guest)).seen[g.me]
-  await guest.page.locator('iframe[title="Hide and Seek"]').click({ position: { x: 500, y: 300 } })
+  await guest.page.locator('iframe[title="Night at the Barn"]').click({ position: { x: 500, y: 300 } })
   const role = g.roles[g.me]
   if (role === 'seeker') {
     await debug(guest, (d) => d.phase === 'seek', 70_000)       // seekers wait out the hide phase
   }
-  // (Software rendering runs these games at a few frames a second, so
-  // hold the key a while and give the host's view time to catch up.)
+  // (Software rendering runs these games at a frame or two a second, in
+  // slow motion, so walk until the guest has gone a metre and a half, up to
+  // 40 s, then give the host's view time to catch up.)
   await guest.page.keyboard.down('KeyW')
-  await guest.page.waitForTimeout(4000)
+  await debug(guest, (d) => dist(before, d.seen[g.me]) > 1.5, 40_000).catch(() => null)
   await guest.page.keyboard.up('KeyW')
   await guest.page.waitForTimeout(1000)
   const gNow = (await debug(guest)).seen[g.me]
-  const hd = await debug(host, (d) => dist(d.seen[g.me], gNow) < 0.6, 20_000).catch(() => null)
+  const hd = await debug(host, (d) => dist(d.seen[g.me], gNow) < 0.6, 40_000).catch(() => null)
   const hView = hd ? hd.seen[g.me] : (await debug(host)).seen[g.me]
   const traffic = async () => {
     const [x, y] = await Promise.all([debug(host), debug(guest)])
@@ -143,7 +144,7 @@ try {
     const other = people[1 - hi]
     const id = ids[hi]
     const was = h.kinds[id]
-    await p.page.locator('iframe[title="Hide and Seek"]').click({ position: { x: 500, y: 300 } })
+    await p.page.locator('iframe[title="Night at the Barn"]').click({ position: { x: 500, y: 300 } })
     await p.page.keyboard.press('KeyF')
     const seen = await debug(other, (d) => d.kinds[id] !== was, 15_000)
     log(`${p.name} rerolled from ${was} to ${seen.kinds[id]}; ${other.name}'s game shows it`)
@@ -165,23 +166,23 @@ try {
   await shot(host, 'host-seek')
   await shot(guest, 'guest-seek')
 
-  // Paintballs: whoever seeks fires; the other game sees the shots.
+  // Lassos: whoever seeks throws; the other game sees the ropes fly.
   const seekerId = Object.keys(hb.roles).find((id) => hb.roles[id] === 'seeker')
   if (botIds.includes(seekerId)) {
     const s = await debug(guest, (d) => d.shotsSeen > 0, 90_000)
-    log(`the seeker bot's paintballs show on the guest's screen (${s.shotsSeen} so far)`)
+    log(`the farmer bot's lassos show on the guest's screen (${s.shotsSeen} so far)`)
   } else {
     const shooter = seekerId === h.me ? host : guest
     const watcher = shooter === host ? guest : host
-    const frame = shooter.page.locator('iframe[title="Hide and Seek"]')
+    const frame = shooter.page.locator('iframe[title="Night at the Barn"]')
     for (let i = 0; i < 4; i++) {
       await frame.click({ position: { x: 500, y: 300 } })
       await shooter.page.waitForTimeout(400)
     }
     const s = await debug(watcher, (d) => d.shotsSeen > 0, 20_000)
-    log(`${shooter.name}'s paintballs show on ${watcher.name}'s screen (${s.shotsSeen})`)
+    log(`${shooter.name}'s lassos show on ${watcher.name}'s screen (${s.shotsSeen})`)
   }
-  console.log('\nHide and Seek multiplayer: all checks passed')
+  console.log('\nNight at the Barn multiplayer: all checks passed')
 } catch (e) {
   console.error('\nFAILED:', e.message)
   process.exitCode = 1

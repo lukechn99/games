@@ -1,4 +1,4 @@
-// Hide and Seek's phone controls (hideseek/web/touch.js, with nipplejs) in a
+// Night at the Barn's phone controls (hideseek/web/touch.js, with nipplejs) in a
 // phone-sized browser with touch: nothing on the loading screen, the stick
 // and buttons once a round starts, and a thumb dragged on the left moves the
 // farmer and stops them when lifted.
@@ -35,8 +35,8 @@ try {
   await page.waitForFunction(() => getComputedStyle(document.getElementById('hs-touch')).display !== 'none', null, { timeout: 15000 }).catch(() => {})
   assert.equal(await shown(), true, 'the controls show once the round is on')
   const btns = await page.evaluate(() => [...document.querySelectorAll('.hs-btn')].map((b) => b.textContent))
-  assert.ok(btns.includes('Shoot') && btns.includes('Jump'), `a seeker's buttons (${btns})`)
-  console.log('ok   the stick and the seeker\'s buttons show in the round')
+  assert.ok(btns.includes('Lasso') && btns.includes('Jump'), `a seeker's buttons (${btns})`)
+  console.log('ok   the stick and the farmer\'s buttons show in the round')
 
   // A thumb lands low on the left and pushes up (forward), held 3 s.
   const start = await me()

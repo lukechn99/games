@@ -1,4 +1,6 @@
-# Hide and Seek: design document
+# Night at the Barn (was Hide and Seek): design document
+
+> Renamed 2026-11-28 (owner). Internal id, folders and links stay `hideseek`. Seekers are called farmers in the game.
 
 A prop-hunt party game for Game Night, built in Godot. Hiders disguise
 themselves as everyday objects on a farm; seekers hunt them down before the
@@ -93,10 +95,11 @@ The catch, and what to do about it: **a whistle carries through walls; confetti 
 
 ## 7. Seekers
 
-- **Tagging tool (Decided 2026-11-25): a paintball marker.** Short range (about 15 m). A hit on a hider shows a hit marker and a burst; that hider is found.
+- **Tagging tool (Decided 2026-11-28, owner; replaces the paintball marker of 2026-11-25): a lasso.** The loop flies out from the farmer's hand along a gentle arc (10 m of rope, 20 m/s), the rope paying out behind it along its path, and stops at the first thing it touches. It hangs a moment (cinching tight on a hider) and reels back in, about a second in all; one lasso out at a time. Catching a hider finds them (hit marker); catching a decoy pops it. Everyone sees everyone's throws (relayed). Built in `scripts/lasso.gd`.
 - **Paint fades (Decided 2026-11-25):** a splat on an ordinary object shows everyone it's been checked, but only for a while. If paint stayed all game, seekers could rule out every checked object for good, and the farm would get "solved". **Proposed:** a splat stays bright for 20 s, then fades out over the next 20 s (40 s in all, a bit more than one spark cycle). Once it's gone, that spot is worth checking again. It's also a hider tactic: sneak in next to something freshly painted, because seekers think that corner is done.
-- **Limited ammo (Decided 2026-11-25):** every wrong guess spends a paintball, so seekers can't spray everything. **Proposed:** each seeker starts a round with **100 paintballs** (owner, 2026-11-25: at least 100) and gets **+3 for each hider they find**. No other refills. The host can change the starting amount. If every seeker runs out while hiders are left, the hiders win the round straight away.
-- The ammo count shows top left; at 10 or fewer it turns red.
+- **No ammo limit (Decided 2026-11-28, owner; replaces the limited ammo below):** throw as often as you like; a miss costs nothing but the wait for the rope to come back.
+- ~~**Limited ammo (Decided 2026-11-25):** every wrong guess spends a paintball, so seekers can't spray everything. **Proposed:** each seeker starts a round with **100 paintballs** (owner, 2026-11-25: at least 100) and gets **+3 for each hider they find**. No other refills. The host can change the starting amount. If every seeker runs out while hiders are left, the hiders win the round straight away.~~
+- The status line reads "Farmer · Lasso · Hiders left N". The farmhand others see carries a coil of rope in the right hand and swings the arm when throwing.
 - **View:** first person, like the reference, so seekers see the world at human height and small props are easy to overlook.
 - **Optional seeker gadget (Proposed, later):** one "sniff" per round that makes the nearest hider spark immediately.
 
@@ -331,3 +334,4 @@ Play it at `/games/hideseek/` once merged (CI tests and exports it on push to `m
 - 2026-11-28: Performance pass (owner: "optimize for smooth gameplay"). Grass and corn in patches with draw distances, lighter tufts (9 blades), corn (5 leaves) and horizon (180 trees), one shadow split instead of two (no visible difference; `?splits=2`), and all plain colours sharing one material (vertex colours) instead of one each. Measured in the test browser at four spots with everything on: 172k–204k triangles where it was 369k–382k, 53k at the gate where it was 227k; draw calls about the same (133–161). Frame rate still to measure on a phone. The game's debug report now includes `tris` and `draws`.
 - 2026-11-28: The farmhouse becomes a one-floor rambler (9.3d) with a fireplace and a rocking chair (approved). Next, one at a time: the joystick (hidden until the game loads, rebuilt); Night at the Barn (rename, a lasso instead of paintballs: flies out along a visible arc, stops at the first thing it hits, no ammo limit, no cost for a miss); always night with flashlights; traps used up when sprung, showing on a mini map; not drawing building insides nobody is near.
 - 2026-11-28: The phone stick rebuilt on nipplejs (MIT, vendored as `hideseek/web/nipplejs.js`), an established virtual-joystick library: it appears where the left thumb lands, follows the thumb past its edge, and is see-through. The controls stay hidden until the game has drawn the farm (they showed on the loading screen). New browser test `tests/e2e/hideseek-touch.mjs` (phone-sized, touch): nothing while loading, controls in the round, a drag walks the farmer, lifting stops them, swipes on the right are left for looking.
+- 2026-11-28: **Night at the Barn** (owner): the game is renamed (room list, page title, frame title; id stays `hideseek`); the lasso replaces paintballs (7); no ammo limit and no cost for a miss (owner's pick); paint, splats and the "out of paint" win are gone from both rule sets. Farmer bots only throw at things within the rope's reach. Test link `?slow=K` slows the game for pictures. With no graphics card the 3D view is drawn at half size, and the room test walks until the guest has moved (not a fixed 4 s), since software drawing runs at a frame or two a second; it passes again.

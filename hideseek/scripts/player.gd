@@ -159,7 +159,13 @@ func _physics_process(delta: float) -> void:
 	_aim()
 
 
-## Eye height for aiming (bots) and where paint comes from.
+## Eye height for aiming (bots) and where the lasso is thrown from.
+## Play the throwing swing (others see it on this player's farmhand).
+func throw_pose() -> void:
+	if _farmhand:
+		_farmhand.throw()
+
+
 func eye() -> Vector3:
 	if camera:
 		return camera.global_position

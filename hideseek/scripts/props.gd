@@ -53,7 +53,7 @@ static func speed_factor(kind: String) -> float:
 
 
 ## The solid shape of a prop, and where it sits (origin is the bottom
-## centre). Round props get cylinders so paint lands on their surface, not
+## centre). Round props get cylinders so the lasso stops at their surface, not
 ## on the corners of a box around them.
 const ROUND := {"trash_can": 0.3, "bucket": 0.17, "tire": 0.38}
 
@@ -68,14 +68,6 @@ static func shape(kind: String) -> Shape3D:
 	var b := BoxShape3D.new()
 	b.size = sz
 	return b
-
-
-## How big a paint splat can be on this prop: it mustn't hang off the edges.
-static func splat_size(kind: String) -> float:
-	var sz := size(kind)
-	var dims := [sz.x, sz.y, sz.z]
-	dims.sort()
-	return clampf(dims[1] * 0.75, 0.16, 0.56)
 
 
 static func leans(kind: String) -> bool:

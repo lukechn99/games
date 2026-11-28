@@ -12,7 +12,7 @@ const DIR := "res://assets/textures/"
 const TILE := {
 	"barn_siding": 2.4, "trim": 1.2, "barn_roof": 2.0, "house_siding": 1.8,
 	"shingles": 2.0, "silo_metal": 2.0, "floor": 2.4, "grass": 3.0,
-	"dirt": 3.0, "concrete": 2.0, "straw": 2.0, "wallpaper": 1.2, "plaster": 2.0,
+	"dirt": 3.0, "concrete": 2.0, "straw": 2.0, "wallpaper": 1.2, "plaster": 2.0, "fieldstone": 1.6,
 }
 
 ## How each surface takes the light. Metal shines (design: "metal shine for
@@ -34,6 +34,7 @@ const PLAIN := {
 	"asphalt": {"color": Color(0.2, 0.2, 0.21), "roughness": 0.95},
 	"road_white": {"color": Color(0.85, 0.85, 0.82), "roughness": 0.8},
 	"road_yellow": {"color": Color(0.86, 0.68, 0.16), "roughness": 0.8},
+	"ember": {"color": Color(1.0, 0.45, 0.12), "emit": 2.5, "roughness": 1.0},
 	"clear_glass": {"color": Color(0.78, 0.88, 0.95), "alpha": 0.16, "roughness": 0.05},
 	"door": {"color": Color(0.17, 0.32, 0.25), "roughness": 0.6},
 	"dark": {"color": Color(0.08, 0.07, 0.07), "roughness": 1.0},
@@ -60,7 +61,7 @@ static var _mats := {}
 ## things, "plain_metal" for metal, glass-dark and shiny appliances. Clear
 ## glass keeps its own (it's see-through).
 static func bucket(surface: String) -> String:
-	if not PLAIN.has(surface) or PLAIN[surface].has("alpha"):
+	if not PLAIN.has(surface) or PLAIN[surface].has("alpha") or PLAIN[surface].has("emit"):
 		return surface
 	return "plain_metal" if PLAIN[surface].get("metallic", 0.0) > 0.1 else "plain"
 
@@ -79,6 +80,10 @@ static func material(name: String) -> StandardMaterial3D:
 		m.albedo_color = p["color"]
 		m.metallic = p.get("metallic", 0.0)
 		m.roughness = p.get("roughness", 0.8)
+		if p.has("emit"):
+			m.emission_enabled = true
+			m.emission = p["color"]
+			m.emission_energy_multiplier = p["emit"]
 		if p.has("alpha"):
 			m.albedo_color.a = p["alpha"]
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

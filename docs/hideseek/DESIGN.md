@@ -177,11 +177,11 @@ Built by `hideseek/tools/blender/props.py` (`python3`, bpy), one model at a time
 - **Hay corner** (south-east): 40 bales stacked in steps, four high at the walls down to one at the front, so a bale hider can climb in, plus loose bales.
 - Hiding spots moved to suit (10 now), including a bucket on the workbench, a tire on the stack and a bale on the hay steps.
 
-### 9.3d The farmhouse inside (Decided 2026-11-27: the owner asked for it to be explorable, simple enough to search)
+### 9.3d The farmhouse (Decided 2026-11-28: a one-floor rambler, owner: "open layout with a rocking chair by a fireplace, simple so it's easier for props and farmers to navigate"; replaces the two-storey house of 2026-11-27)
 
-- Ground floor: the front door opens into the living room (sofa, armchair, coffee table on a rug, bookshelf); wide doorways lead to the kitchen (counters, stove, sink, fridge, a table and chairs) and a small bedroom. Straight stairs climb to a landing with a railing and two bedrooms. Doorways 1.2 m, no dead ends. Wallpaper downstairs, plaster upstairs, a warm lamp in each room.
-- The windows are cut through the walls with clear glass, so you can see in and out; the walls stay solid behind the glass (no jumping out, paint lands on the glass).
-- Hider props inside (chairs, crates, buckets, trash cans), hiding spots in four rooms, and patrol points for seeker bots. The walkable map uses 0.15 m cells so bots fit through 1.2 m doorways.
+- One storey under a low roof, a porch to the barn and a back door to the yard. Mostly one open room: a fieldstone fireplace (generated texture) with the rocking chair (Blender model) and a sofa, the kitchen along the back wall with an island, a dining table by the front windows. Two bedrooms through wide doorways, joined by a door. Clear windows cut through the walls; warm light from the fire and a lamp in the kitchen and each bedroom.
+- Hider props: dining chairs, buckets, a trash can, crates, a spare chair. Bot patrol points in every part; a check that bots can walk into each.
+- The inside is its own mesh (`HouseInside`) so it can be left undrawn when nobody is near (planned).
 
 ### 9.3e The farm's edges (Decided 2026-11-27, owner)
 
@@ -329,3 +329,4 @@ Play it at `/games/hideseek/` once merged (CI tests and exports it on push to `m
 - 2026-11-28: Natural grass (9.3f), tufts matched to the ground's colour.
 - 2026-11-28: The room test stopped passing: with the new scenery the headless browsers drew at 1 frame a second, and the guest's position messages never reached the host. Fixed by leaving the extras out when there's no graphics card (9.3f); the room test passes again, including the bot step. The test now counts messages at each hop and can show the pages' console (`CONSOLE=1`). Locally, serve the site with clean URLs off and use `APP_URL=…/index.html`: clean URLs drop the game's `?room=1`.
 - 2026-11-28: Performance pass (owner: "optimize for smooth gameplay"). Grass and corn in patches with draw distances, lighter tufts (9 blades), corn (5 leaves) and horizon (180 trees), one shadow split instead of two (no visible difference; `?splits=2`), and all plain colours sharing one material (vertex colours) instead of one each. Measured in the test browser at four spots with everything on: 172k–204k triangles where it was 369k–382k, 53k at the gate where it was 227k; draw calls about the same (133–161). Frame rate still to measure on a phone. The game's debug report now includes `tris` and `draws`.
+- 2026-11-28: The farmhouse becomes a one-floor rambler (9.3d) with a fireplace and a rocking chair (approved). Next, one at a time: the joystick (hidden until the game loads, rebuilt); Night at the Barn (rename, a lasso instead of paintballs: flies out along a visible arc, stops at the first thing it hits, no ammo limit, no cost for a miss); always night with flashlights; traps used up when sprung, showing on a mini map; not drawing building insides nobody is near.

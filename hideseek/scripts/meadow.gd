@@ -19,9 +19,10 @@ const UNCUT := 0.95        # how far from a wall the long grass reaches
 const BARE := [
 	[-8.25, -12.3, 8.25, 12.3],          # barn
 	[-3.6, 11.9, 3.6, 17.1], [-3.6, -17.1, 3.6, -11.9],   # dirt at its doors
-	[-24.3, -1.8, -15.7, 9.8],           # farmhouse
-	[-15.8, 1.2, -12.2, 6.8],            # porch and steps
-	[-14.6, 0.4, -9.4, 7.6],             # dirt in front of it
+	[-24.7, -3.2, -15.3, 11.2],          # farmhouse
+	[-15.4, -1.3, -12.3, 4.3],           # porch and steps
+	[-12.4, -1.3, -8.4, 4.3],            # dirt in front of it
+	[-20.8, -4.0, -19.2, -2.9],          # chimney
 	[-1.6, 16.8, 1.6, 34.0],             # driveway
 	[-10.7, -30.7, -5.3, -22.2],         # combine
 ]
@@ -29,7 +30,7 @@ const BARE := [
 # outside), gaps for the doors.
 const WALLS := [
 	[-8.15, -12.15, 8.15, 12.15],
-	[-24.15, -1.65, -15.85, 9.65],
+	[-24.6, -3.1, -15.4, 11.1],
 ]
 
 

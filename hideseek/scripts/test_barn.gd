@@ -49,13 +49,14 @@ const STANDING := [
 	["bucket", Vector3(-7.4, 0.0, -4.5), 0.0], ["bucket", Vector3(-7.4, 0.0, -1.05), 0.0],
 	["bucket", Vector3(-7.45, 0.96, 7.5), 0.0], ["bucket", Vector3(-6.3, 0.79, 11.55), 0.0],
 	["bucket", Vector3(2.2, 0.0, 11.5), 0.0], ["bucket", Vector3(-4.0, 0.0, 13.5), 0.0],
-	# In the farmhouse: kitchen chairs round the table, a trash can and a
-	# bucket in the kitchen, a crate (toy box) and chairs upstairs.
-	["chair", Vector3(-22.4, 0.3, 6.85), PI], ["chair", Vector3(-21.2, 0.3, 6.85), PI],
-	["chair", Vector3(-22.4, 0.3, 8.4), 0.0], ["chair", Vector3(-21.2, 0.3, 8.4), 0.0],
-	["trash_can", Vector3(-20.5, 0.3, 9.0), 0.0], ["bucket", Vector3(-23.5, 1.2, 4.6), 0.0],
-	["crate", Vector3(-23.2, 0.3, 1.8), 0.3], ["crate", Vector3(-21.2, 3.0, -0.9), 0.0],
-	["chair", Vector3(-16.8, 3.0, 3.6), -PI / 2], ["bucket", Vector3(-20.6, 3.0, 5.0), 0.0],
+	# In the farmhouse: chairs round the dining table, a trash can and a
+	# bucket in the kitchen, a log bucket by the fire, a toy crate and a
+	# chair in the bedrooms.
+	["chair", Vector3(-18.4, 0.3, 2.85), PI], ["chair", Vector3(-17.4, 0.3, 2.85), PI],
+	["chair", Vector3(-18.4, 0.3, 4.55), 0.0], ["chair", Vector3(-17.4, 0.3, 4.55), 0.0],
+	["trash_can", Vector3(-23.9, 0.3, 2.0), 0.0], ["bucket", Vector3(-24.05, 1.22, 2.8), 0.0],
+	["bucket", Vector3(-21.6, 0.3, -2.2), 0.0], ["crate", Vector3(-23.9, 0.3, 6.3), 0.3],
+	["chair", Vector3(-16.4, 0.3, 6.4), -0.5],
 ]
 
 ## [kind, point on the wall at the ground, wall's outward normal]: props
@@ -81,10 +82,10 @@ const SPOTS := [
 	["bucket", Vector3(-7.45, 0.96, 6.6), 0.0],      # on the workbench
 	["rake", Vector3(7.85, 0.0, -5.0), Vector3(-1, 0, 0)],
 	["rake", Vector3(-2.45, 0.0, 11.85), Vector3(0, 0, -1)],
-	["chair", Vector3(-20.7, 0.3, 4.7), 0.4],        # a spare kitchen chair by the wall
-	["bucket", Vector3(-23.5, 1.2, 2.0), 0.0],       # on the kitchen counter
-	["crate", Vector3(-23.3, 3.0, 2.6), 0.2],        # upstairs, back bedroom
-	["trash_can", Vector3(-17.0, 0.3, -1.0), 0.0],   # living room corner
+	["chair", Vector3(-16.2, 0.3, -2.1), 0.6],       # a spare chair in the corner by the fire
+	["bucket", Vector3(-24.05, 1.22, 3.4), 0.0],     # on the kitchen counter
+	["crate", Vector3(-19.0, 0.3, 6.3), 0.2],        # front bedroom
+	["trash_can", Vector3(-20.7, 0.3, 6.3), 0.0],    # back bedroom, by the door
 ]
 
 const LEAN_ANGLE := 0.2  # radians off upright
@@ -145,7 +146,7 @@ static func build(root: Node3D) -> void:
 		b.box("grass", side * 470 + d.abs() * 200 + Vector3(0, 0.2, 0), d * 135 + Vector3(0, -0.1, 0))
 	for z in [-14.5, 14.5]:
 		_block(b, "dirt", null, Vector3(7, 0.02, 5), Vector3(0, 0.01, z))
-	_block(b, "dirt", null, Vector3(5, 0.02, 7), HOUSE + Vector3(7.9, 0.01, 0.0))
+	_block(b, "dirt", null, Vector3(4.0, 0.02, 5.6), HOUSE + Vector3(9.6, 0.01, FRONT_DOOR))
 	_barn(b, solid)
 	_house(b, solid, root)
 	_silo(b, solid)
@@ -392,39 +393,61 @@ static func _frame(b: Surfaces.Builder, at: Vector3, size: Vector2, out: float) 
 		_block(b, "trim", null, Vector3(size.x, t, 0.05), at + Vector3(0, y * (size.y - t) / 2, 0))
 
 
-## The farmhouse: two storeys of white lap siding on a concrete footing, a
-## shingle roof, windows, and inside (owner, 2026-11-27: explorable, simple
-## enough to search). Downstairs the front door opens into the living room;
-## wide doorways lead to the kitchen and a small bedroom. Straight stairs go
-## up to a landing and two bedrooms. Doorways are 1.2 m, no dead ends.
-const HOUSE_FLOOR := 0.3         # ground floor, level with the porch
-const HOUSE_UP := 3.0            # upstairs floor
+## The farmhouse (owner, 2026-11-28): a one-floor rambler, white lap siding
+## on a concrete footing under a low shingle roof. Inside is mostly one open
+## room: a fieldstone fireplace with a rocking chair and a sofa at one end,
+## the kitchen (counters, island) and a dining table in the middle, and two
+## bedrooms off it through wide doorways, joined by a door between them.
+## A front door to the porch and a back door to the yard. Simple to search.
+## The inside (linings, furniture, fireplace front) is its own mesh,
+## "HouseInside", so it can be left undrawn when nobody can see it.
+const HOUSE_FLOOR := 0.3          # level with the porch
+const HOUSE_HALF := Vector2(4.5, 7.0)   # half size: x (front to back), z
+const HOUSE_TOP := 3.1            # ceiling
+const FRONT_DOOR := -2.5          # z, local
+const BACK_DOOR := -3.0
+const WING := 1.6                 # z where the bedrooms begin
 const DOOR_W := 1.2
 const DOOR_H := 2.2
+const ROCKER := Vector3(1.15, HOUSE_FLOOR, -4.9)   # local, facing the fire
 
 
 static func _house(b: Surfaces.Builder, solid: StaticBody3D, root: Node3D = null) -> void:
 	var c := HOUSE
-	var hw := 4.0           # half width (x); the front (+x) faces the barn
-	var hl := 5.5           # half length (z); the ridge runs along z
-	var top := 6.0
-	var rise := 2.6
-	var t := 0.25           # outer wall thickness
-	var ix := hw - t / 2    # inner faces
+	var f := HOUSE_FLOOR
+	var hw := HOUSE_HALF.x
+	var hl := HOUSE_HALF.y
+	var top := HOUSE_TOP
+	var rise := 1.5
+	var t := 0.25
+	var ix := hw - t / 2
 	var iz := hl - t / 2
-	_block(b, "concrete", solid, Vector3(hw * 2 + 0.3, HOUSE_FLOOR, hl * 2 + 0.3), c + Vector3(0, HOUSE_FLOOR / 2, 0))
-	_block(b, "floor", null, Vector3(hw * 2 - t, 0.02, hl * 2 - t), c + Vector3(0, HOUSE_FLOOR + 0.01, 0))
-	var wall_h := top - HOUSE_FLOOR
-	var wy := HOUSE_FLOOR + wall_h / 2
-	# Outer walls; the front one has the door.
-	# Windows: [along, centre height], cut through the walls so you can
-	# see in and out (owner, 2026-11-27).
-	var side_wins := [[c.z - 3.0, 1.9], [c.z + 3.0, 1.9], [c.z - 3.0, 4.5], [c.z, 4.5], [c.z + 3.0, 4.5]]
-	var end_wins := [[c.x - 2.0, 1.9], [c.x + 2.0, 1.9], [c.x - 2.0, 4.5], [c.x + 2.0, 4.5]]
-	_wall_along_z(b, solid, "house_siding", c.x - hw, c.z - hl, c.z + hl, HOUSE_FLOOR, top, t, [], side_wins)
-	_wall_along_z(b, solid, "house_siding", c.x + hw, c.z - hl, c.z + hl, HOUSE_FLOOR, top, t, [c.z], side_wins)
+	var inside := Surfaces.Builder.new()
+	_block(b, "concrete", solid, Vector3(hw * 2 + 0.3, f, hl * 2 + 0.3), c + Vector3(0, f / 2, 0))
+	_block(inside, "floor", null, Vector3(hw * 2 - t, 0.02, hl * 2 - t), c + Vector3(0, f + 0.01, 0))
+	# Windows: [along, centre height].
+	var front_wins := [[c.z - 5.2, 1.9], [c.z + 0.6, 1.9], [c.z + 4.4, 1.9]]
+	var back_wins := [[c.z - 5.2, 1.9], [c.z + 0.3, 1.9], [c.z + 4.4, 1.9]]
+	var south_wins := [[c.x - 2.3, 1.9], [c.x + 2.3, 1.9]]
+	var north_wins := [[c.x - 2.2, 1.9], [c.x + 2.2, 1.9]]
+	_wall_along_z(b, solid, "house_siding", c.x + hw, c.z - hl, c.z + hl, f, top, t, [c.z + FRONT_DOOR], front_wins)
+	_wall_along_z(b, solid, "house_siding", c.x - hw, c.z - hl, c.z + hl, f, top, t, [c.z + BACK_DOOR], back_wins)
+	_wall_along_x(b, solid, "house_siding", c.z - hl, c.x - hw, c.x + hw, f, top, t, [], south_wins)
+	_wall_along_x(b, solid, "house_siding", c.z + hl, c.x - hw, c.x + hw, f, top, t, [], north_wins)
+	for w in front_wins:
+		_window(b, Vector3(c.x + hw + 0.14, w[1], w[0]), "x", 1.0)
+		_pane(inside, Vector3(c.x + ix - 0.01, w[1], w[0]), "x")
+	for w in back_wins:
+		_window(b, Vector3(c.x - hw - 0.14, w[1], w[0]), "x", -1.0)
+		_pane(inside, Vector3(c.x - ix + 0.01, w[1], w[0]), "x")
+	for w in south_wins:
+		_window(b, Vector3(w[0], w[1], c.z - hl - 0.14), "z", -1.0)
+		_pane(inside, Vector3(w[0], w[1], c.z - iz + 0.01), "z")
+	for w in north_wins:
+		_window(b, Vector3(w[0], w[1], c.z + hl + 0.14), "z", 1.0)
+		_pane(inside, Vector3(w[0], w[1], c.z + iz - 0.01), "z")
+	# Gables under the low roof.
 	for z in [-hl, hl]:
-		_wall_along_x(b, solid, "house_siding", c.z + z, c.x - hw, c.x + hw, HOUSE_FLOOR, top, t, [], end_wins)
 		var zo: float = c.z + z + signf(z) * 0.125
 		var l := Vector3(c.x - hw, top, zo)
 		var r := Vector3(c.x + hw, top, zo)
@@ -433,104 +456,108 @@ static func _house(b: Surfaces.Builder, solid: StaticBody3D, root: Node3D = null
 			b.tri("house_siding", l, r, apex)
 		else:
 			b.tri("house_siding", l, apex, r)
-		_window(b, c + Vector3(0, 7.0, z + signf(z) * 0.14), "z", signf(z), false)
-		for x in [-2.0, 2.0]:
-			_window(b, c + Vector3(x, 1.9, z + signf(z) * 0.14), "z", signf(z))
-			_window(b, c + Vector3(x, 4.5, z + signf(z) * 0.14), "z", signf(z))
-			_pane(b, c + Vector3(x, 1.9, z - signf(z) * (t / 2 + 0.01)), "z")
-			_pane(b, c + Vector3(x, 4.5, z - signf(z) * (t / 2 + 0.01)), "z")
 	for x in [-hw, hw]:
 		for z in [-hl, hl]:
-			_block(b, "trim", null, Vector3(0.36, wall_h, 0.36), c + Vector3(x, wy, z))
-	for zz in [-3.0, 3.0]:
-		_window(b, c + Vector3(hw + 0.14, 1.9, zz), "x", 1.0)
-		_window(b, c + Vector3(-hw - 0.14, 1.9, zz), "x", -1.0)
-		_pane(b, c + Vector3(ix - 0.01, 1.9, zz), "x")
-		_pane(b, c + Vector3(-ix + 0.01, 1.9, zz), "x")
-	for zz in [-3.0, 0.0, 3.0]:
-		_window(b, c + Vector3(hw + 0.14, 4.5, zz), "x", 1.0)
-		_window(b, c + Vector3(-hw - 0.14, 4.5, zz), "x", -1.0)
-		_pane(b, c + Vector3(ix - 0.01, 4.5, zz), "x")
-		_pane(b, c + Vector3(-ix + 0.01, 4.5, zz), "x")
-	# Inside the outer walls: wallpaper downstairs, plaster upstairs.
-	for floor_ in [[HOUSE_FLOOR, HOUSE_UP - 0.15, "wallpaper"], [HOUSE_UP, top, "plaster"]]:
-		var y0: float = floor_[0]
-		var y1: float = floor_[1]
-		var surf: String = floor_[2]
-		_wall_along_z(b, null, surf, c.x - ix + 0.01, c.z - iz, c.z + iz, y0, y1, 0.02, [], side_wins)
-		_wall_along_z(b, null, surf, c.x + ix - 0.01, c.z - iz, c.z + iz, y0, y1, 0.02, [c.z] if y0 < 1.0 else [], side_wins)
-		for z in [-iz + 0.01, iz - 0.01]:
-			_wall_along_x(b, null, surf, c.z + z, c.x - ix, c.x + ix, y0, y1, 0.02, [], end_wins)
-	# The front door, swung open into the living room, and its frame.
-	_block(b, "door", null, Vector3(1.05, 2.15, 0.06), c + Vector3(hw - 0.66, HOUSE_FLOOR + 1.08, -0.63))
-	_frame_x(b, c + Vector3(hw + 0.15, HOUSE_FLOOR + DOOR_H / 2 + 0.05, 0), Vector2(DOOR_W + 0.25, DOOR_H + 0.15))
-	# Upstairs floor (the ceiling below), with the stairwell open.
-	var sw0 := 2.375                # stairwell: x from here to the front wall
-	var st_top := 1.0               # stairs climb towards -z, top end here
-	var st_bot := 4.6               # 0.8 m clear of the back wall to step on
-	var slab_y := HOUSE_UP - 0.075
-	_block(b, "floor", solid, Vector3(ix + sw0, 0.15, iz * 2), c + Vector3((sw0 - ix) / 2, slab_y, 0))
-	_block(b, "floor", solid, Vector3(ix - sw0, 0.15, st_top + iz), c + Vector3((sw0 + ix) / 2, slab_y, (st_top - iz) / 2))
-	_block(b, "plaster", null, Vector3(ix * 2, 0.1, iz * 2), c + Vector3(0, top - 0.05, 0))
-	# Stairs: a ramp to walk on, drawn as steps, closed underneath.
-	var run := st_bot - st_top
-	var up := HOUSE_UP - HOUSE_FLOOR
-	var steps := 14
-	for i in steps:
-		var z0 := st_bot - (i + 1) * run / steps
-		var h := (i + 1) * up / steps
-		_block(b, "floor", null, Vector3(ix - sw0 - 0.02, h, run / steps), c + Vector3((sw0 + ix) / 2, HOUSE_FLOOR + h / 2, z0 + run / steps / 2))
-	var ramp := Basis(Vector3.RIGHT, atan2(up, run))
-	var cs := CollisionShape3D.new()
-	var rb := BoxShape3D.new()
-	rb.size = Vector3(ix - sw0, 0.1, sqrt(run * run + up * up))
-	cs.shape = rb
-	cs.transform = Transform3D(ramp, c + Vector3((sw0 + ix) / 2, HOUSE_FLOOR + up / 2 - 0.02, (st_top + st_bot) / 2))
-	solid.add_child(cs)
-	# Railing round the stairwell upstairs.
-	_block(b, "handle", solid, Vector3(0.08, 0.95, iz - st_top), c + Vector3(sw0, HOUSE_UP + 0.47, (st_top + iz) / 2))
-	for i in 9:
-		_block(b, "handle", null, Vector3(0.05, 0.9, 0.05), c + Vector3(sw0, HOUSE_UP + 0.45, st_top + i * (iz - st_top) / 8))
-	# Downstairs rooms: a wall at x = 0 with doorways to the bedroom (back
-	# left) and the kitchen (back right), and a wall between those two.
-	_wall_along_z(b, solid, "wallpaper", c.x, c.z - iz, c.z + iz, HOUSE_FLOOR, HOUSE_UP - 0.15, 0.12, [c.z - 3.2, c.z + 2.2])
-	_wall_along_x(b, solid, "wallpaper", c.z - 1.0, c.x - ix, c.x, HOUSE_FLOOR, HOUSE_UP - 0.15, 0.12, [])
-	# Upstairs: bedroom A at the front (door off the landing), bedroom B at
-	# the back (door off the landing).
-	_wall_along_z(b, solid, "plaster", c.x, c.z - iz, c.z + iz, HOUSE_UP, top - 0.1, 0.12, [c.z + 3.5])
-	_wall_along_x(b, solid, "plaster", c.z, c.x, c.x + ix, HOUSE_UP, top - 0.1, 0.12, [c.x + 1.2])
-	_furnish(b, solid, c)
-	# Roof, overhanging 0.5 m all round, and a chimney.
+			_block(b, "trim", null, Vector3(0.36, top - f, 0.36), c + Vector3(x, (top + f) / 2, z))
+	# Wallpaper lining the outer walls, and the ceiling.
+	_wall_along_z(inside, null, "wallpaper", c.x + ix - 0.01, c.z - iz, c.z + iz, f, top, 0.02, [c.z + FRONT_DOOR], front_wins)
+	_wall_along_z(inside, null, "wallpaper", c.x - ix + 0.01, c.z - iz, c.z + iz, f, top, 0.02, [c.z + BACK_DOOR], back_wins)
+	_wall_along_x(inside, null, "wallpaper", c.z - iz + 0.01, c.x - ix, c.x + ix, f, top, 0.02, [], south_wins)
+	_wall_along_x(inside, null, "wallpaper", c.z + iz - 0.01, c.x - ix, c.x + ix, f, top, 0.02, [], north_wins)
+	_block(inside, "plaster", null, Vector3(ix * 2, 0.1, iz * 2), c + Vector3(0, top - 0.05, 0))
+	# Doors swung open inwards, and their frames.
+	_block(inside, "door", null, Vector3(1.05, 2.15, 0.06), c + Vector3(hw - 0.66, f + 1.08, FRONT_DOOR - 0.63))
+	_frame_x(b, c + Vector3(hw + 0.15, f + DOOR_H / 2 + 0.05, FRONT_DOOR), Vector2(DOOR_W + 0.25, DOOR_H + 0.15))
+	_block(inside, "door", null, Vector3(1.05, 2.15, 0.06), c + Vector3(-hw + 0.66, f + 1.08, BACK_DOOR + 0.63))
+	_frame_x(b, c + Vector3(-hw - 0.15, f + DOOR_H / 2 + 0.05, BACK_DOOR), Vector2(DOOR_W + 0.25, DOOR_H + 0.15))
+	# The bedroom wing: a wall across with two wide doorways, and a wall
+	# between the bedrooms with a door, so you can go round.
+	_wall_along_x(inside, solid, "wallpaper", c.z + WING, c.x - ix, c.x + ix, f, top - 0.05, 0.12, [c.x - 2.2, c.x + 2.2])
+	_wall_along_z(inside, solid, "wallpaper", c.x, c.z + WING, c.z + iz, f, top - 0.05, 0.12, [c.z + 4.6])
+	_fireplace(b, inside, solid, c, iz, hl, top + rise)
+	_furnish(inside, solid, c)
+	if root:
+		var mi := inside.commit("HouseInside")
+		root.add_child(mi)
+		_model(root, solid, "rocking_chair", Transform3D(Basis(Vector3.UP, 0.6), c + ROCKER), [[Vector3(0.62, 1.1, 0.95), Vector3(0, 0.55, 0)]])
+	# Roof: low pitch, overhanging 0.6 m all round.
 	var ang := atan2(rise, hw)
-	var rrun := hw + 0.5
+	var rrun := hw + 0.6
 	var slab := rrun / cos(ang)
 	for side in [-1.0, 1.0]:
 		var rbs := Basis(Vector3.BACK, side * -ang)
 		var mid := Vector3(c.x + side * rrun / 2, top + rise - tan(ang) * rrun / 2 + 0.06, c.z)
-		_block(b, "shingles", solid, Vector3(slab, 0.14, hl * 2 + 1.0), mid, rbs)
-	_block(b, "concrete", null, Vector3(0.8, 2.2, 0.8), c + Vector3(-1.6, top + rise - 0.2, 3.6))
-	# Porch: level with the floor, a ramp up its steps, a roof on posts.
-	_block(b, "concrete", solid, Vector3(3.2, HOUSE_FLOOR, 5.4), c + Vector3(hw + 1.6, HOUSE_FLOOR / 2, 0))
-	_block(b, "concrete", null, Vector3(0.5, 0.15, 2.0), c + Vector3(hw + 3.45, 0.075, 0))
+		_block(b, "shingles", solid, Vector3(slab, 0.14, hl * 2 + 1.2), mid, rbs)
+	# Porch at the front door: level with the floor, a ramp up its step,
+	# a roof on two posts.
+	var pz := c.z + FRONT_DOOR
+	_block(b, "concrete", solid, Vector3(2.6, f, 5.6), Vector3(c.x + hw + 1.3, f / 2, pz))
+	_block(b, "concrete", null, Vector3(0.5, 0.15, 2.0), Vector3(c.x + hw + 2.85, 0.075, pz))
 	var pr := CollisionShape3D.new()
 	var prb := BoxShape3D.new()
 	prb.size = Vector3(1.4, 0.1, 2.0)
 	pr.shape = prb
-	pr.transform = Transform3D(Basis(Vector3.BACK, atan2(HOUSE_FLOOR, 1.3)), c + Vector3(hw + 3.75, HOUSE_FLOOR / 2 - 0.05, 0))
+	pr.transform = Transform3D(Basis(Vector3.BACK, atan2(f, 1.3)), Vector3(c.x + hw + 3.15, f / 2 - 0.05, pz))
 	solid.add_child(pr)
-	for z in [-2.5, 2.5]:
-		_block(b, "trim", solid, Vector3(0.18, 2.8, 0.18), c + Vector3(hw + 3.0, 1.7, z))
-	_block(b, "shingles", solid, Vector3(3.6, 0.12, 5.8), c + Vector3(hw + 1.75, 3.2, 0), Basis(Vector3.BACK, -0.18))
-	# Warm lamps in each room (no shadows: cheap).
+	for z in [-2.6, 2.6]:
+		_block(b, "trim", solid, Vector3(0.18, 2.4, 0.18), Vector3(c.x + hw + 2.45, f + 1.2, pz + z))
+	_block(b, "shingles", solid, Vector3(3.0, 0.12, 6.0), Vector3(c.x + hw + 1.35, 2.85, pz), Basis(Vector3.BACK, -0.15))
+	# Warm light from the fire, and a lamp in the kitchen and each bedroom.
 	if root and Props.house_lamps:
-		for at in [Vector3(2, 2.4, -2.5), Vector3(-2, 2.4, 2.5), Vector3(-2, 2.4, -3.2), Vector3(2, 5.4, -2.5), Vector3(-2, 5.4, 0.5), Vector3(1.2, 5.4, 3.0)]:
+		for l in [[Vector3(0, f + 0.7, -iz + 1.1), Color(1.0, 0.62, 0.3), 1.3, 5.5], [Vector3(-1.0, 2.6, -0.3), Color(1.0, 0.88, 0.7), 0.9, 5.0], [Vector3(-2.2, 2.6, 4.2), Color(1.0, 0.88, 0.7), 0.8, 4.0], [Vector3(2.2, 2.6, 4.2), Color(1.0, 0.88, 0.7), 0.8, 4.0]]:
 			var lamp := OmniLight3D.new()
-			lamp.position = c + at
-			lamp.omni_range = 4.2
-			lamp.light_energy = 0.9
-			lamp.light_color = Color(1.0, 0.88, 0.7)
+			lamp.position = c + l[0]
+			lamp.light_color = l[1]
+			lamp.light_energy = l[2]
+			lamp.omni_range = l[3]
 			lamp.shadow_enabled = false
 			root.add_child(lamp)
+
+
+## The fireplace on the south end wall: a fieldstone surround with a dark
+## firebox, logs and glowing embers, a wooden mantel, the stone chimney
+## breast up to the ceiling, a stone hearth, and the chimney outside rising
+## above the roof.
+static func _fireplace(b: Surfaces.Builder, inside: Surfaces.Builder, solid: StaticBody3D, c: Vector3, iz: float, hl: float, ridge: float) -> void:
+	var f := HOUSE_FLOOR
+	var face := c.z - iz + 0.6
+	_block(inside, "fieldstone", solid, Vector3(2.3, 1.35, 0.6), Vector3(c.x, f + 0.675, c.z - iz + 0.3))
+	_block(inside, "dark", null, Vector3(0.95, 0.72, 0.03), Vector3(c.x, f + 0.44, face + 0.005))
+	for i in 2:
+		_block(inside, "handle", null, Vector3(0.75, 0.11, 0.11), Vector3(c.x, f + 0.16 + i * 0.1, face + 0.06), Basis(Vector3.UP, 0.12 - i * 0.24))
+	_block(inside, "ember", null, Vector3(0.6, 0.14, 0.04), Vector3(c.x, f + 0.3, face + 0.03))
+	_block(inside, "handle", solid, Vector3(2.5, 0.1, 0.36), Vector3(c.x, f + 1.4, c.z - iz + 0.42))
+	_block(inside, "fieldstone", null, Vector3(1.5, HOUSE_TOP - f - 1.45, 0.45), Vector3(c.x, (HOUSE_TOP + f + 1.45) / 2, c.z - iz + 0.225))
+	_block(inside, "fieldstone", null, Vector3(2.6, 0.05, 0.7), Vector3(c.x, f + 0.025, face + 0.35))
+	var h := ridge + 0.9
+	_block(b, "fieldstone", solid, Vector3(1.5, h, 0.9), Vector3(c.x, h / 2, c.z - hl - 0.45))
+
+
+## A Blender model placed as scenery, with solid boxes ([size, centre] in
+## the model's own space).
+static func _model(root: Node3D, solid: StaticBody3D, name: String, xf: Transform3D, boxes: Array) -> void:
+	var path := "res://assets/models/%s.glb" % name
+	if not ResourceLoader.exists(path):
+		return
+	var inst := (load(path) as PackedScene).instantiate()
+	var mi := inst.find_children("*", "MeshInstance3D", true, false)
+	if mi.is_empty():
+		inst.free()
+		return
+	var m := MeshInstance3D.new()
+	m.name = name.to_pascal_case()
+	m.mesh = (mi[0] as MeshInstance3D).mesh
+	var own := (mi[0] as Node3D).transform
+	inst.free()
+	m.transform = xf * own
+	root.add_child(m)
+	for box in boxes:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = box[0]
+		cs.shape = bs
+		cs.transform = xf * Transform3D(Basis(), box[1])
+		solid.add_child(cs)
 
 
 const WIN_W := 1.0
@@ -609,57 +636,56 @@ static func _pane(b: Surfaces.Builder, at: Vector3, axis: String) -> void:
 	_block(b, "trim", null, s.call(1.3, 0.1, 0.12), at + Vector3(0, -0.72, 0))
 
 
-## Furniture: a few big pieces in every room for hiders to sit beside and
-## seekers to search. Local coordinates from the house's centre.
+## Furniture: a few big pieces in each part of the house for hiders to sit
+## beside and seekers to search. Local coordinates from the house's centre.
 static func _furnish(b: Surfaces.Builder, solid: StaticBody3D, c: Vector3) -> void:
 	var f := HOUSE_FLOOR
-	var u := HOUSE_UP
+	var ix := HOUSE_HALF.x - 0.125
+	var iz := HOUSE_HALF.y - 0.125
 	var piece := func(surf: String, size: Vector3, at: Vector3, collide := true) -> void:
 		_block(b, surf, solid if collide else null, size, c + at + Vector3(0, size.y / 2, 0))
-	# Living room: sofa, armchair, coffee table, rug, bookshelf.
-	piece.call("fabric", Vector3(2.2, 0.45, 0.9), Vector3(1.9, f, -4.85))
-	piece.call("fabric", Vector3(2.2, 0.55, 0.22), Vector3(1.9, f + 0.45, -5.2))
-	for x in [0.85, 2.95]:
-		piece.call("fabric", Vector3(0.2, 0.25, 0.9), Vector3(x, f + 0.45, -4.85), false)
-	piece.call("rug", Vector3(2.6, 0.01, 1.8), Vector3(1.9, f + 0.02, -3.4), false)
-	piece.call("handle", Vector3(1.0, 0.4, 0.6), Vector3(1.9, f, -3.4))
-	piece.call("fabric2", Vector3(0.85, 0.45, 0.85), Vector3(3.25, f, -2.0))
-	piece.call("fabric2", Vector3(0.85, 0.45, 0.2), Vector3(3.25, f + 0.45, -1.68))
-	piece.call("handle", Vector3(0.35, 1.8, 1.4), Vector3(0.24, f, -0.6))
+	# By the fire: a rug, the sofa facing the fire, a coffee table, a side
+	# table by the rocking chair, and a bookshelf in the corner.
+	piece.call("rug", Vector3(2.8, 0.01, 2.0), Vector3(0.2, f + 0.02, -4.5), false)
+	piece.call("fabric", Vector3(2.2, 0.45, 0.9), Vector3(-0.4, f, -2.85))
+	piece.call("fabric", Vector3(2.2, 0.55, 0.22), Vector3(-0.4, f + 0.45, -2.4))
+	for x in [-1.45, 0.65]:
+		piece.call("fabric", Vector3(0.2, 0.25, 0.9), Vector3(x, f + 0.45, -2.85), false)
+	piece.call("handle", Vector3(1.0, 0.4, 0.6), Vector3(-0.4, f, -3.95))
+	piece.call("handle", Vector3(0.4, 0.55, 0.4), Vector3(2.05, f, -5.7))
+	piece.call("handle", Vector3(1.2, 1.8, 0.35), Vector3(-3.6, f, -iz + 0.2))
 	for i in 3:
-		for k in 5:
+		for k in 4:
 			var col: String = ["blanket", "fabric", "fabric2", "linen", "rug"][(i + k) % 5]
-			piece.call(col, Vector3(0.22, 0.3, 0.18), Vector3(0.3, f + 0.15 + i * 0.55, -1.1 + k * 0.24), false)
-	# Kitchen: counters with a stove and sink, a fridge, a table.
-	piece.call("cabinet", Vector3(0.65, 0.88, 5.0), Vector3(-3.5, f, 1.7))
-	piece.call("counter", Vector3(0.7, 0.04, 5.0), Vector3(-3.5, f + 0.88, 1.7), false)
-	piece.call("counter", Vector3(0.55, 0.02, 0.6), Vector3(-3.5, f + 0.92, 3.2), false)
-	piece.call("metal", Vector3(0.45, 0.02, 0.5), Vector3(-3.5, f + 0.92, 0.5), false)
-	piece.call("appliance", Vector3(0.75, 1.85, 0.7), Vector3(-3.45, f, 4.9))
-	piece.call("handle", Vector3(1.4, 0.06, 0.9), Vector3(-1.8, f + 0.72, 3.6))
-	for x in [-2.4, -1.2]:
-		for z in [3.25, 3.95]:
+			piece.call(col, Vector3(0.22, 0.3, 0.18), Vector3(-4.0 + k * 0.26, f + 0.15 + i * 0.55, -iz + 0.42), false)
+	# Kitchen along the back wall: counters with a stove and sink, the
+	# fridge, and an island.
+	piece.call("cabinet", Vector3(0.65, 0.88, 2.5), Vector3(-ix + 0.33, f, -0.45))
+	piece.call("counter", Vector3(0.7, 0.04, 2.5), Vector3(-ix + 0.33, f + 0.88, -0.45), false)
+	piece.call("counter", Vector3(0.55, 0.02, 0.6), Vector3(-ix + 0.33, f + 0.92, -1.2), false)
+	piece.call("metal", Vector3(0.45, 0.02, 0.5), Vector3(-ix + 0.33, f + 0.92, 0.3), false)
+	piece.call("appliance", Vector3(0.75, 1.85, 0.7), Vector3(-ix + 0.38, f, 1.15))
+	piece.call("cabinet", Vector3(0.9, 0.88, 1.8), Vector3(-2.2, f, -0.4))
+	piece.call("counter", Vector3(1.0, 0.04, 1.9), Vector3(-2.2, f + 0.88, -0.4), false)
+	# Dining table by the front windows (chairs are hider props).
+	piece.call("handle", Vector3(1.6, 0.06, 0.9), Vector3(2.1, f + 0.72, -0.3))
+	for x in [1.4, 2.8]:
+		for z in [-0.65, 0.05]:
 			piece.call("handle", Vector3(0.06, 0.72, 0.06), Vector3(x, f, z), false)
 	var tc := CollisionShape3D.new()
 	var tb := BoxShape3D.new()
-	tb.size = Vector3(1.4, 0.78, 0.9)
+	tb.size = Vector3(1.6, 0.78, 0.9)
 	tc.shape = tb
-	tc.position = c + Vector3(-1.8, f + 0.39, 3.6)
+	tc.position = c + Vector3(2.1, f + 0.39, -0.3)
 	solid.add_child(tc)
-	# Downstairs bedroom: bed, nightstand, wardrobe.
-	_bed(piece, Vector3(-2.9, f, -4.2), false)
-	piece.call("handle", Vector3(0.45, 0.55, 0.45), Vector3(-1.85, f, -5.0))
-	piece.call("handle", Vector3(1.0, 2.0, 0.55), Vector3(-0.85, f, -5.05))
-	# Bedroom A (upstairs front): bed, dresser, rug.
-	_bed(piece, Vector3(2.7, u, -4.2), false)
-	piece.call("handle", Vector3(1.2, 0.9, 0.5), Vector3(0.8, u, -5.05))
-	piece.call("rug", Vector3(2.0, 0.01, 1.4), Vector3(1.6, u + 0.01, -2.2), false)
-	# Bedroom B (upstairs back): two beds, a wardrobe.
-	_bed(piece, Vector3(-2.75, u, -4.4), true)
-	_bed(piece, Vector3(-2.75, u, -1.6), true)
-	piece.call("handle", Vector3(0.55, 2.0, 1.0), Vector3(-3.55, u, 4.5))
-	# Landing: a little table.
-	piece.call("handle", Vector3(0.5, 0.75, 0.5), Vector3(0.45, u, 4.9))
+	# Bedroom A (back): a bed along the outer wall, nightstand, wardrobe.
+	_bed(piece, Vector3(-3.3, f, 5.6), true)
+	piece.call("handle", Vector3(0.45, 0.55, 0.45), Vector3(-4.05, f, 6.5))
+	piece.call("handle", Vector3(1.0, 2.0, 0.55), Vector3(-1.0, f, iz - 0.3))
+	# Bedroom B (front): a bed against the middle wall, a dresser, a rug.
+	_bed(piece, Vector3(1.1, f, 6.0), true)
+	piece.call("handle", Vector3(1.2, 0.9, 0.5), Vector3(3.4, f, iz - 0.3))
+	piece.call("rug", Vector3(1.8, 0.01, 1.2), Vector3(2.4, f + 0.01, 3.4), false)
 
 
 ## A bed: frame, mattress, blanket and pillow. `along_x`: lying along x.
@@ -814,9 +840,8 @@ const PATROL := [
 	Vector3(0, 0, 0), Vector3(-2.8, 0, -6.0), Vector3(-3.5, 0, 8.0), Vector3(1.5, 0, 6.5),
 	Vector3(2.5, 0, -7.0), Vector3(-2.0, LOFT_Y, 8.0), Vector3(3.0, LOFT_Y, 9.5), Vector3(0, 0, 17.0),
 	Vector3(0, 0, -17.0), Vector3(-11.5, 0, 4.0), Vector3(9.5, 0, -12.0), Vector3(5.0, 0, 15.0),
-	# The farmhouse: living room, kitchen, bedroom, both bedrooms upstairs.
-	Vector3(-18.0, 0.3, 1.0), Vector3(-22.9, 0.3, 5.0), Vector3(-22.0, 0.3, 0.5),
-	Vector3(-18.0, 3.0, 0.5), Vector3(-22.0, 3.0, 3.0),
+	# The farmhouse: by the fire, the kitchen, both bedrooms.
+	Vector3(-19.5, 0.3, 0.0), Vector3(-23.2, 0.3, 5.0), Vector3(-22.0, 0.3, 8.3), Vector3(-17.8, 0.3, 7.6),
 	# Round the edges: by the combine, along the driveway, the far corners.
 	Vector3(-8.0, 0, -21.5), Vector3(4.0, 0, -27.0), Vector3(0, 0, 27.0),
 	Vector3(26.0, 0, 26.0), Vector3(-26.0, 0, -26.0), Vector3(27.0, 0, -5.0),

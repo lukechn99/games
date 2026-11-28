@@ -24,7 +24,7 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "
 TILE = {
     "barn_siding": 2.4, "trim": 1.2, "barn_roof": 2.0, "house_siding": 1.8,
     "shingles": 2.0, "silo_metal": 2.0, "floor": 2.4, "grass": 3.0,
-    "dirt": 3.0, "concrete": 2.0, "straw": 2.0, "wallpaper": 1.2, "plaster": 2.0,
+    "dirt": 3.0, "concrete": 2.0, "straw": 2.0, "wallpaper": 1.2, "plaster": 2.0, "fieldstone": 1.6,
 }
 
 _y, _x = np.mgrid[0:N, 0:N] / N          # 0..1, row 0 at the top
@@ -274,7 +274,42 @@ def plaster():
     return col, normals(base * 0.3 + fine * 0.1, 1.5)
 
 
-SURFACES = {f.__name__: f for f in [barn_siding, trim, barn_roof, house_siding, shingles, silo_metal, floor, grass, dirt, concrete, straw, wallpaper, plaster]}
+def fieldstone():
+    """Fieldstone for the fireplace: rounded stones of greys and tans set in
+    pale mortar (seamless Voronoi on a wrapped grid)."""
+    rng = np.random.default_rng(141)
+    cells = 7
+    pts = (np.stack(np.meshgrid(np.arange(cells), np.arange(cells), indexing="ij"), -1).reshape(-1, 2) + rng.uniform(0.15, 0.85, (cells * cells, 2))) / cells
+    tints = rng.choice(np.array([[0.56, 0.54, 0.5], [0.62, 0.57, 0.48], [0.5, 0.49, 0.47], [0.66, 0.6, 0.52], [0.47, 0.44, 0.4], [0.58, 0.5, 0.42]]), cells * cells)
+    tints = tints * rng.uniform(0.88, 1.1, (cells * cells, 1))
+    u = (np.arange(N) + 0.5) / N
+    U, V = np.meshgrid(u, u, indexing="ij")
+    d1 = np.full((N, N), 9.0)
+    d2 = np.full((N, N), 9.0)
+    near = np.zeros((N, N), int)
+    for i, (px, py) in enumerate(pts):
+        dx = np.abs(U - px)
+        dy = np.abs(V - py)
+        dx = np.minimum(dx, 1 - dx)
+        dy = np.minimum(dy, 1 - dy)
+        d = np.sqrt(dx * dx * 1.0 + dy * dy * 1.6)
+        closer = d < d1
+        d2 = np.where(closer, d1, np.minimum(d2, d))
+        near = np.where(closer, i, near)
+        d1 = np.where(closer, d, d1)
+    edge = d2 - d1
+    stone = smooth(0.006, 0.02, edge)
+    dome = np.sqrt(np.clip(edge / 0.06, 0, 1))
+    grain = noise(142, cells=60, beta=1.0)
+    blot = noise(143, cells=14, beta=1.6)
+    mortar = rgb(0.72, 0.69, 0.63) * (0.92 + 0.12 * grain[..., None])
+    rock = tints[near] * (0.82 + 0.16 * dome[..., None] + 0.12 * (grain[..., None] - 0.5) + 0.12 * (blot[..., None] - 0.5))
+    col = lerp(mortar, rock, stone)
+    h = stone * (0.5 + 0.5 * dome) + 0.08 * grain
+    return col.transpose(1, 0, 2), normals(h.T, 3.0)
+
+
+SURFACES = {f.__name__: f for f in [barn_siding, trim, barn_roof, house_siding, shingles, silo_metal, floor, grass, dirt, concrete, straw, wallpaper, plaster, fieldstone]}
 
 
 def save(name):

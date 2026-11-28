@@ -519,10 +519,14 @@ func _test_bots_play_a_round() -> void:
 		var house := TestBarn.HOUSE
 		var gate := NavigationServer3D.map_get_path(map, Vector3(0, 0, 18), Vector3(0, 0, 29.5), true)
 		check(gate.size() > 1 and gate[gate.size() - 1].distance_to(Vector3(0, 0, 29.5)) < 0.8, "bots can walk the driveway down to the gate", str(gate[gate.size() - 1]) if gate.size() else "no path")
-		var into := NavigationServer3D.map_get_path(map, Vector3(0, 0, 18), house + Vector3(-2, 0.3, 1.2), true)
-		var upstairs := NavigationServer3D.map_get_path(map, house + Vector3(2, 0.3, -2), house + Vector3(-2, TestBarn.HOUSE_UP, 1), true)
-		check(into.size() > 1 and into[into.size() - 1].distance_to(house + Vector3(-2, 0.3, 1.2)) < 0.6, "bots can walk into the farmhouse kitchen", str(into[into.size() - 1]) if into.size() else "no path")
-		check(upstairs.size() > 1 and upstairs[upstairs.size() - 1].y > TestBarn.HOUSE_UP - 0.4, "and up its stairs to the bedrooms", str(upstairs[upstairs.size() - 1]) if upstairs.size() else "no path")
+		var rooms := {"by the fire": Vector3(0.5, 0.3, -4.0), "the kitchen": Vector3(-3.2, 0.3, 0.5), "the back bedroom": Vector3(-2.0, 0.3, 4.3), "the front bedroom": Vector3(2.2, 0.3, 3.6)}
+		var missed := []
+		for room in rooms:
+			var to: Vector3 = house + rooms[room]
+			var path := NavigationServer3D.map_get_path(map, Vector3(0, 0, 18), to, true)
+			if path.size() < 2 or path[path.size() - 1].distance_to(to) > 0.6:
+				missed.append(room)
+		check(missed.is_empty(), "bots can walk from the yard into every part of the farmhouse", str(missed))
 		var path := NavigationServer3D.map_get_path(nav.get_navigation_map(), Vector3(0, 0, 18), Vector3(-2, TestBarn.LOFT_Y, 8), true)
 		check(path.size() > 1 and path[path.size() - 1].y > TestBarn.LOFT_Y - 0.4, "bots can walk from the yard up to the loft", str(path[path.size() - 1]) if path.size() else "no path")
 	game.free()

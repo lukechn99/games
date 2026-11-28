@@ -17,6 +17,7 @@ import sys
 import math
 import random
 import bpy
+from mathutils import Vector
 import bmesh
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -397,6 +398,34 @@ def part(mat, op, **kw):
     return o
 
 
+def bent_bar(mat, pts, across, w, h, name="bar"):
+    """One continuous bar of rectangular section along a polyline `pts`:
+    `w` wide along the fixed axis `across`, `h` thick across the path.
+    Ends capped. For curved rockers and rails (no seams between pieces)."""
+    across = Vector(across).normalized()
+    pts = [Vector(p) for p in pts]
+    bm = bmesh.new()
+    rings = []
+    for i, p in enumerate(pts):
+        t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        up = t.cross(across).normalized()
+        ring = [bm.verts.new(p + across * sx * w / 2 + up * sy * h / 2) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for k in range(4):
+            bm.faces.new((a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    o.data.materials.append(mat)
+    return o
+
+
 def join(objs, name):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
@@ -639,7 +668,76 @@ def combine():
     return o, dict(target=(0, 0.2, 1.9), dist=11.5), dict(size=1024, roughness=0.6)
 
 
-BUILDERS = {"bale": bale, "tractor": tractor, "combine": combine}
+def rocking_chair():
+    """A wooden rocking chair for the farmhouse fireplace (scenery): two
+    curved rockers, turned legs, a spindle back with a curved top rail,
+    arms, and a patchwork cushion. About 0.62 x 0.9 x 1.12 m; it faces +Y."""
+    wood = proc("wood", (0.46, 0.3, 0.17), var=0.12, scale=18, dust=0.15, wear=0.35, wear_col=(0.62, 0.45, 0.28), bump=0.08, bands=0)
+    cushion = proc("cushion", (0.66, 0.2, 0.18), var=0.18, scale=9, dust=0.05, bump=0.1)
+    parts = []
+
+    def box(mat, loc, size, rot=(0, 0, 0), bev=0.006):
+        o = part(mat, "primitive_cube_add", size=1, location=loc, rotation=rot)
+        o.scale = size
+        if bev:
+            c.bevel(o, bev, 2)
+        parts.append(o)
+        return o
+
+    def rod(mat, a, b, r, verts=8):
+        a = Vector(a)
+        b = Vector(b)
+        d = b - a
+        o = part(mat, "primitive_cylinder_add", vertices=verts, radius=r, depth=d.length, location=(a + b) / 2)
+        o.rotation_mode = "QUATERNION"
+        o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
+        parts.append(o)
+        return o
+
+    # Rockers: arcs under each side, low in the middle, curling up at the ends.
+    R, half = 1.35, 0.46
+    for x in (-0.27, 0.27):
+        n = 16
+        pts = []
+        for i in range(n + 1):
+            t = -half + 2 * half * i / n
+            a = t / R
+            pts.append((x, R * math.sin(a), 0.035 + R * (1 - math.cos(a))))
+        parts.append(bent_bar(wood, pts, (1, 0, 0), 0.035, 0.045, "rocker"))
+    # Legs from the rockers up to the seat.
+    for x in (-0.25, 0.25):
+        for y in (-0.2, 0.22):
+            rod(wood, (x, y, 0.06), (x, y, 0.44), 0.022)
+    # Seat, stretchers and the cushion.
+    box(wood, (0, 0.01, 0.46), (0.56, 0.5, 0.04))
+    for y in (-0.2, 0.22):
+        rod(wood, (-0.25, y, 0.18), (0.25, y, 0.18), 0.012)
+    box(cushion, (0, 0.02, 0.505), (0.48, 0.44, 0.06), bev=0.02)
+    # Back: two posts leaning back, a curved top rail, spindles.
+    lean = 0.16
+    for x in (-0.25, 0.25):
+        rod(wood, (x, -0.22, 0.44), (x, -0.22 - lean, 1.1), 0.022)
+    top = []
+    for i in range(9):
+        x = -0.25 + 0.5 * i / 8
+        top.append((x, -0.22 - lean - 0.035 * (1 - (2 * i / 8 - 1) ** 2), 1.06))
+    parts.append(bent_bar(wood, top, (0, 0, 1), 0.09, 0.03, "top_rail"))
+    for i in range(5):
+        x = -0.17 + 0.34 * i / 4
+        rod(wood, (x, -0.22, 0.48), (x, -0.22 - lean * 0.85, 1.02), 0.011, 6)
+    box(wood, (0, -0.22 - lean * 0.25, 0.62), (0.5, 0.03, 0.04))
+    # Arms on two supports each side.
+    for x in (-0.29, 0.29):
+        rod(wood, (x, 0.2, 0.47), (x, 0.2, 0.68), 0.016)
+        box(wood, (x, 0.0, 0.69), (0.07, 0.5, 0.03))
+    o = join(parts, "rocking_chair")
+    bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
+    c.apply_all(o)
+    unwrap(o, margin=0.01)
+    return o, dict(target=(0, 0, 0.55), dist=2.6), dict(size=512, roughness=0.7)
+
+
+BUILDERS = {"bale": bale, "tractor": tractor, "combine": combine, "rocking_chair": rocking_chair}
 
 
 def build(name, show=True):

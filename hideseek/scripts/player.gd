@@ -25,6 +25,9 @@ var prop_basis := Basis()
 var camera: Camera3D
 
 var _farmhand: Farmhand
+var _torch: SpotLight3D          # farmers' flashlight at night
+var _beam: MeshInstance3D        # a faint cone others see
+static var torch_shadows := true # your own flashlight casts shadows (off: no graphics card)
 var _shape: CollisionShape3D
 var _visual: MeshInstance3D
 var _pivot: Node3D
@@ -83,6 +86,7 @@ func set_role(r: String, prop := "") -> void:
 			add_child(_farmhand)
 	if _farmhand:
 		_farmhand.visible = role == "seeker"
+	_flashlight(role == "seeker" and TestBarn.night)
 	_apply_basis()
 	if _pivot:
 		if role == "hider":
@@ -160,6 +164,64 @@ func _physics_process(delta: float) -> void:
 
 
 ## Eye height for aiming (bots) and where the lasso is thrown from.
+## Farmers carry a flashlight at night (owner, 2026-11-28: harder to find
+## props in the dark). Yours sits by the camera and follows your look, and
+## casts shadows so it doesn't light things through walls. Others' hang
+## from their farmhand, pointing where they face, with a faint beam so you
+## can see where a farmer is looking.
+func _flashlight(on: bool) -> void:
+	if not on:
+		if _torch:
+			_torch.queue_free()
+			_torch = null
+		if _beam:
+			_beam.queue_free()
+			_beam = null
+		return
+	if _torch:
+		return
+	_torch = SpotLight3D.new()
+	_torch.light_color = Color(1.0, 0.95, 0.82)
+	_torch.spot_range = 20.0
+	_torch.spot_angle = 24.0
+	_torch.spot_angle_attenuation = 0.7
+	_torch.spot_attenuation = 0.6
+	if camera:
+		_torch.light_energy = 4.0
+		_torch.shadow_enabled = torch_shadows
+		_torch.position = Vector3(0.18, -0.2, 0.0)
+		camera.add_child(_torch)
+		return
+	_torch.light_energy = 2.4
+	_torch.shadow_enabled = false
+	var holder: Node3D = _farmhand if _farmhand else self
+	_torch.position = Vector3(0.22, 1.15, -0.25)
+	_torch.rotation.x = -0.2
+	holder.add_child(_torch)
+	_beam = MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.06
+	cone.bottom_radius = 1.2
+	cone.height = 7.0
+	cone.radial_segments = 12
+	cone.rings = 1
+	cone.cap_top = false
+	cone.cap_bottom = false
+	_beam.mesh = cone
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(1.0, 0.95, 0.8, 0.035)
+	_beam.material_override = m
+	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The cylinder stands along Y: lay it along the torch's -Z, narrow end
+	# at the torch.
+	_beam.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, 0, -3.5))
+	_torch.add_child(_beam)
+
+
 ## Play the throwing swing (others see it on this player's farmhand).
 func throw_pose() -> void:
 	if _farmhand:

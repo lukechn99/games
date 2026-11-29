@@ -789,7 +789,20 @@ const SHADOW_AMBIENT := 0.4
 static var shadow_split := 1      # one shadow split: looks the same, draws less (?splits=2)
 
 
+## Night at the Barn is always night (owner, 2026-11-28): a dark sky with
+## stars and a moon, dim cool moonlight (no shadows: cheaper too), warm bulbs
+## in the barn and a porch light, the house lit inside. Farmers carry
+## flashlights (Player). ?day brings back the sunny farm (pictures, checks).
+static var night := true
+const NIGHT_AMBIENT := 0.07          # what farmers see by
+const HIDER_AMBIENT := 0.18          # hiders know the farm: a little more
+static var _env: Environment
+
+
 static func environment(root: Node3D, shadows := true, sun_scale := -1.0, ambient := -1.0) -> void:
+	if night:
+		_night(root)
+		return
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.36, 0.6, 0.9)
 	sky_mat.sky_horizon_color = Color(0.72, 0.84, 0.95)
@@ -823,6 +836,108 @@ static func environment(root: Node3D, shadows := true, sun_scale := -1.0, ambien
 	sun.directional_shadow_max_distance = 45.0
 	sun.shadow_blur = 1.5
 	root.add_child(sun)
+
+
+static func _night(root: Node3D) -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.015, 0.025, 0.07)
+	sky_mat.sky_horizon_color = Color(0.06, 0.08, 0.16)
+	sky_mat.ground_horizon_color = Color(0.04, 0.05, 0.07)
+	sky_mat.ground_bottom_color = Color(0.01, 0.01, 0.02)
+	sky_mat.sun_angle_max = 0.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.45, 0.52, 0.75)
+	env.ambient_light_energy = NIGHT_AMBIENT
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_env = env
+	var we := WorldEnvironment.new()
+	we.environment = env
+	root.add_child(we)
+	var moon := DirectionalLight3D.new()
+	moon.rotation = Vector3(deg_to_rad(-38), deg_to_rad(-140), 0)
+	moon.light_energy = 0.12
+	moon.light_color = Color(0.62, 0.72, 1.0)
+	moon.shadow_enabled = false
+	root.add_child(moon)
+	root.add_child(_sky_lights(Basis.from_euler(moon.rotation) * Vector3.BACK))   # the light shines along -Z: the moon is behind it
+	# Warm bulbs hanging in the barn, a lamp over each barn door and the
+	# farmhouse porch light. No shadows (cheap).
+	for l in [[Vector3(0, 3.7, -8.0), 7.5, 1.4], [Vector3(0, 3.7, -2.0), 7.5, 1.4], [Vector3(0, 2.6, 7.5), 6.0, 1.1],
+			[Vector3(0, 5.0, 12.6), 9.0, 1.3], [Vector3(0, 5.0, -12.6), 9.0, 1.3], [HOUSE + Vector3(HOUSE_HALF.x + 0.4, 2.6, FRONT_DOOR - 1.0), 6.5, 1.2]]:
+		if Props.house_lamps:
+			var lamp := OmniLight3D.new()
+			lamp.position = l[0]
+			lamp.omni_range = l[1]
+			lamp.light_energy = l[2]
+			lamp.light_color = Color(1.0, 0.8, 0.5)
+			lamp.shadow_enabled = false
+			root.add_child(lamp)
+		var bulb := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.09
+		sm.height = 0.18
+		sm.radial_segments = 8
+		sm.rings = 4
+		bulb.mesh = sm
+		bulb.material_override = _glow(Color(1.0, 0.85, 0.55))
+		bulb.position = l[0]
+		bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(bulb)
+
+
+## How bright the night is for you: hiders see a bit more than farmers.
+static func night_vision(hider: bool) -> void:
+	if _env:
+		_env.ambient_light_energy = HIDER_AMBIENT if hider else NIGHT_AMBIENT
+
+
+static func _glow(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = c
+	return m
+
+
+## Stars on a far dome and the moon, as one unshaded mesh (one draw call).
+static func _sky_lights(moon_dir: Vector3) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var quad := func(centre: Vector3, size: float, col: Color) -> void:
+		var n := -centre.normalized()
+		var side := n.cross(Vector3.UP if absf(n.y) < 0.95 else Vector3.RIGHT).normalized() * size
+		var up := side.cross(n).normalized() * size
+		var pts := [centre - side - up, centre + side - up, centre + side + up, centre - side + up]
+		for k in [0, 2, 1, 0, 3, 2]:
+			st.set_color(col)
+			st.add_vertex(pts[k])
+	for i in 420:
+		var y := rng.randf_range(0.08, 1.0)
+		var a := rng.randf() * TAU
+		var r := sqrt(1.0 - y * y)
+		var b := rng.randf_range(0.45, 1.0)
+		quad.call(Vector3(cos(a) * r, y, sin(a) * r) * 600.0, rng.randf_range(0.9, 2.0), Color(b, b, b * rng.randf_range(0.95, 1.1)))
+	# The moon: a pale disc of small quads, where the moonlight comes from.
+	var c := moon_dir.normalized() * 600.0
+	for i in 14:
+		quad.call(c, 15.0 - i * 0.15, Color(0.92, 0.94, 1.0))
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(m)
+	var mi := MeshInstance3D.new()
+	mi.name = "Stars"
+	mi.mesh = st.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 1000.0
+	return mi
 
 
 ## Hiders' props come only from the scenery (design 9.2).

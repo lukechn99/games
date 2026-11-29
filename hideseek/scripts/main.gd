@@ -12,7 +12,7 @@ extends Node3D
 ##
 ## Test links (practice): ?role=hider|seeker, ?hide=SECONDS, ?t=SECONDS
 ## (start the clock there), ?slow=K (game speed, for pictures), ?bots=N, ?at=X,Z[,Y]&look=YAW,PITCH (degrees),
-## ?seed=N, ?sparknow, ?relief=off, ?shadows=off, ?grass=off, ?lamps=off (each =on to
+## ?day (the sunny farm instead of night), ?seed=N, ?sparknow, ?relief=off, ?shadows=off, ?grass=off, ?lamps=off (each =on to
 ## force it where there is no graphics card), ?ambient=E&sunscale=K.
 
 const PRACTICE_HIDE := 15.0      # practice hides for 15 s; rooms use 45
@@ -58,6 +58,8 @@ func _ready() -> void:
 	Props.relief = _query.get("relief", "on") != "off"
 	Meadow.enabled = _query.get("grass", extra) != "off"
 	Props.house_lamps = _query.get("lamps", extra) != "off"
+	TestBarn.night = not _query.has("day")
+	Player.torch_shadows = not soft
 	var shadows: bool = _query.get("shadows", extra) != "off"
 	TestBarn.shadow_split = int(_query.get("splits", "1"))
 	TestBarn.environment(self, shadows, float(_query.get("sunscale", "-1")), float(_query.get("ambient", "-1")))
@@ -239,6 +241,7 @@ func _new_round() -> void:
 		me.position = Vector3(0, 0, 18.5)
 		add_child(me)
 	hud.controls.set_role(me.role)
+	TestBarn.night_vision(me.role == "hider")
 	bursts = HideRules.bursts(s)
 	if _query.has("sparknow") and _round == 1:
 		var at := _t() + 1.0
@@ -316,6 +319,7 @@ func _update_members() -> void:
 			if p == me:
 				hud.toast("%s found you! Now you're a seeker" % session.name_of(by), 3.5)
 				hud.controls.set_role("seeker")
+				TestBarn.night_vision(false)
 			else:
 				hud.toast("%s found %s" % [("You" if by == session.me else session.name_of(by)), session.name_of(id)], 2.5)
 				if p.get_node_or_null("Name") == null:

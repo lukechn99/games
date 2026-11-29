@@ -20,6 +20,7 @@ func _run() -> void:
 	_test_prop_pool()
 	_test_rerolls()
 	_test_finding()
+	_test_night()
 	_test_dealing_roles()
 	_test_decoys()
 	_test_rules_match_the_room()
@@ -99,6 +100,37 @@ func _test_rerolls() -> void:
 		var x := HideRules.setup(["a", "b"], 0.0, _rng(i))
 		seen[x["members"][x["hidersAtStart"][0]]["prop"]] = true
 	check(seen.size() == HideRules.PROPS.size(), "random props reach every prop", str(seen.keys()))
+
+
+## Always night: a dark sky, dim moonlight with no shadows, and farmers
+## carry flashlights (yours casts shadows; others show a beam). Hiders
+## have none and see a little more.
+func _test_night() -> void:
+	var w := Node3D.new()
+	root.add_child(w)
+	TestBarn.environment(w)
+	var moon: DirectionalLight3D = w.find_children("*", "DirectionalLight3D", true, false)[0]
+	var env: Environment = (w.find_children("*", "WorldEnvironment", true, false)[0] as WorldEnvironment).environment
+	check(TestBarn.night and moon.light_energy < 0.4 and not moon.shadow_enabled and env.ambient_light_energy < 0.2, "it's night: dim moonlight, no sun shadows, a dark sky",
+		"moon %.2f ambient %.2f" % [moon.light_energy, env.ambient_light_energy])
+	check(w.find_child("Stars", true, false) != null, "with stars and a moon")
+	TestBarn.night_vision(true)
+	var hider_sees := env.ambient_light_energy
+	TestBarn.night_vision(false)
+	check(hider_sees > env.ambient_light_energy, "hiders see a little more than farmers")
+	var me := Player.new()
+	me.has_camera = true
+	me.role = "seeker"
+	w.add_child(me)
+	var torch: SpotLight3D = me.camera.find_children("*", "SpotLight3D", true, false)[0] if me.camera.find_children("*", "SpotLight3D", true, false).size() else null
+	check(torch != null and torch.shadow_enabled, "your flashlight follows your look and casts shadows")
+	var other := Player.new()
+	other.role = "seeker"
+	w.add_child(other)
+	check(other.find_children("*", "SpotLight3D", true, false).size() == 1 and other._beam != null, "other farmers carry a flashlight with a visible beam")
+	other.set_role("hider", "crate")
+	check(other.find_children("*", "SpotLight3D", true, false).is_empty() or not is_instance_valid(other._torch), "hiders carry none")
+	w.free()
 
 
 func _test_finding() -> void:

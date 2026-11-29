@@ -91,7 +91,7 @@
   window.addEventListener('blur', function () { held = false; move = { x: 0, y: 0 } })
 
   var LAYOUTS = {
-    seeker: [['fire', 'Lasso', 124, 0, 0], ['jump', 'Jump', 92, -150, 30]],
+    seeker: [['fire', 'Lasso', 124, 0, 0], ['trap', 'Trap', 80, -20, -135], ['jump', 'Jump', 92, -150, 30]],
     hider: [['reroll', 'Switch<br>prop', 100, 0, 0], ['lock', 'Lock', 80, -20, -135], ['decoy', 'Decoy', 80, -130, -95], ['jump', 'Jump', 92, -150, 30]],
   }
   function layoutButtons() {

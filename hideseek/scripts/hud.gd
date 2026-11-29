@@ -17,6 +17,7 @@ void fragment() {
 }
 """
 
+var minimap: Minimap
 var controls: Controls
 var _clock: Label
 var _sparks: Label
@@ -68,6 +69,11 @@ func _ready() -> void:
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_help.modulate.a = 0.8
+	minimap = Minimap.new()
+	minimap.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	minimap.position = Vector2(-Minimap.SIZE - 18, 50)   # then it sizes itself to the screen
+	minimap.visible = false
+	root.add_child(minimap)
 	controls = Controls.new()
 	root.add_child(controls)
 	_cover = _rect(root, Color(0.53, 0.78, 0.95))
@@ -158,7 +164,7 @@ func show_round(s: Dictionary, session: Session, me: Player, t: float, ph: Strin
 	if touch:
 		_help.text = "%s · %s\n%s" % [VERSION, controls.diagnostics(), perf_line()]
 	elif me.role == "seeker":
-		_help.text = "" if touch else "Click to look around\nWASD move · Space jump\nClick to throw the lasso"
+		_help.text = "" if touch else "Click to look around\nWASD move · Space jump\nClick to throw the lasso · T set a trap"
 	else:
 		_help.text = "" if touch else "Click to look around\nWASD move · Space jump\nF switch prop · R lock · Q decoy"
 

@@ -403,7 +403,7 @@ static func _frame(b: Surfaces.Builder, at: Vector3, size: Vector2, out: float) 
 ## "HouseInside", so it can be left undrawn when nobody can see it.
 const HOUSE_FLOOR := 0.3          # level with the porch
 const HOUSE_HALF := Vector2(4.5, 7.0)   # half size: x (front to back), z
-const HOUSE_TOP := 3.1            # ceiling
+const HOUSE_TOP := 3.6            # ceiling (owner, 2026-11-28: higher)
 const FRONT_DOOR := -2.5          # z, local
 const BACK_DOOR := -3.0
 const WING := 1.6                 # z where the bedrooms begin
@@ -493,18 +493,17 @@ static func _house(b: Surfaces.Builder, solid: StaticBody3D, root: Node3D = null
 	var pz := c.z + FRONT_DOOR
 	_block(b, "concrete", solid, Vector3(2.6, f, 5.6), Vector3(c.x + hw + 1.3, f / 2, pz))
 	_block(b, "concrete", null, Vector3(0.5, 0.15, 2.0), Vector3(c.x + hw + 2.85, 0.075, pz))
-	var pr := CollisionShape3D.new()
-	var prb := BoxShape3D.new()
-	prb.size = Vector3(1.4, 0.1, 2.0)
-	pr.shape = prb
-	pr.transform = Transform3D(Basis(Vector3.BACK, atan2(f, 1.3)), Vector3(c.x + hw + 3.15, f / 2 - 0.05, pz))
-	solid.add_child(pr)
+	# Walk-up ramps (no jumping, owner 2026-11-28): low end on the ground,
+	# high end level with the porch, and the same at the back door.
+	_ramp(solid, Vector3(c.x + hw + 2.6, f, pz), 1.0, 2.0)
+	_ramp(solid, Vector3(c.x - hw - 0.15, f, c.z + BACK_DOOR), -1.0, 1.6)
+	_block(b, "concrete", null, Vector3(0.5, 0.15, 1.6), Vector3(c.x - hw - 0.4, 0.075, c.z + BACK_DOOR))
 	for z in [-2.6, 2.6]:
-		_block(b, "trim", solid, Vector3(0.18, 2.4, 0.18), Vector3(c.x + hw + 2.45, f + 1.2, pz + z))
-	_block(b, "shingles", solid, Vector3(3.0, 0.12, 6.0), Vector3(c.x + hw + 1.35, 2.85, pz), Basis(Vector3.BACK, -0.15))
+		_block(b, "trim", solid, Vector3(0.18, 2.85, 0.18), Vector3(c.x + hw + 2.45, f + 1.425, pz + z))
+	_block(b, "shingles", solid, Vector3(3.0, 0.12, 6.0), Vector3(c.x + hw + 1.35, 3.3, pz), Basis(Vector3.BACK, -0.15))
 	# Warm light from the fire, and a lamp in the kitchen and each bedroom.
 	if root and Props.house_lamps:
-		for l in [[Vector3(0, f + 0.7, -iz + 1.1), Color(1.0, 0.62, 0.3), 1.3, 5.5], [Vector3(-1.0, 2.6, -0.3), Color(1.0, 0.88, 0.7), 0.9, 5.0], [Vector3(-2.2, 2.6, 4.2), Color(1.0, 0.88, 0.7), 0.8, 4.0], [Vector3(2.2, 2.6, 4.2), Color(1.0, 0.88, 0.7), 0.8, 4.0]]:
+		for l in [[Vector3(0, f + 0.7, -iz + 1.1), Color(1.0, 0.62, 0.3), 1.3, 5.5], [Vector3(-1.0, 3.0, -0.3), Color(1.0, 0.88, 0.7), 0.9, 5.5], [Vector3(-2.2, 3.0, 4.2), Color(1.0, 0.88, 0.7), 0.8, 4.5], [Vector3(2.2, 3.0, 4.2), Color(1.0, 0.88, 0.7), 0.8, 4.5]]:
 			var lamp := OmniLight3D.new()
 			lamp.position = c + l[0]
 			lamp.light_color = l[1]
@@ -512,6 +511,21 @@ static func _house(b: Surfaces.Builder, solid: StaticBody3D, root: Node3D = null
 			lamp.omni_range = l[3]
 			lamp.shadow_enabled = false
 			root.add_child(lamp)
+
+
+## A ramp from the ground up to `top` (its high edge at `edge`), running
+## out along x in direction `out` (+1 or -1), `wide` across, 1.3 m long.
+static func _ramp(solid: StaticBody3D, edge: Vector3, out: float, wide: float) -> void:
+	var run := 1.3
+	var ang := atan2(edge.y, run)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(sqrt(run * run + edge.y * edge.y), 0.1, wide)
+	cs.shape = bs
+	# Tilted so the far end (out) is low: about z, negative for +x.
+	var basis := Basis(Vector3.BACK, -out * ang)
+	cs.transform = Transform3D(basis, Vector3(edge.x + out * run / 2, edge.y / 2 - 0.05 * cos(ang), edge.z))
+	solid.add_child(cs)
 
 
 ## The fireplace on the south end wall: a fieldstone surround with a dark
@@ -868,7 +882,7 @@ static func _night(root: Node3D) -> void:
 	# Warm bulbs hanging in the barn, a lamp over each barn door and the
 	# farmhouse porch light. No shadows (cheap).
 	for l in [[Vector3(0, 3.7, -8.0), 7.5, 1.4], [Vector3(0, 3.7, -2.0), 7.5, 1.4], [Vector3(0, 2.6, 7.5), 6.0, 1.1],
-			[Vector3(0, 5.0, 12.6), 9.0, 1.3], [Vector3(0, 5.0, -12.6), 9.0, 1.3], [HOUSE + Vector3(HOUSE_HALF.x + 0.4, 2.6, FRONT_DOOR - 1.0), 6.5, 1.2]]:
+			[Vector3(0, 5.0, 12.6), 9.0, 1.3], [Vector3(0, 5.0, -12.6), 9.0, 1.3], [HOUSE + Vector3(HOUSE_HALF.x + 0.4, 3.0, FRONT_DOOR - 1.0), 6.5, 1.2]]:
 		if Props.house_lamps:
 			var lamp := OmniLight3D.new()
 			lamp.position = l[0]

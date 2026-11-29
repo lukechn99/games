@@ -85,6 +85,7 @@ func _layout() -> void:
 	var br := s - Vector2(130, 160) * u
 	if role == "seeker":
 		_buttons["fire"] = {"at": br, "r": 62 * u, "label": "Lasso"}
+		_buttons["trap"] = {"at": br + Vector2(-20, -135) * u, "r": 40 * u, "label": "Trap"}
 	else:
 		_buttons["reroll"] = {"at": br, "r": 50 * u, "label": "Switch prop"}
 		_buttons["lock"] = {"at": br + Vector2(-20, -135) * u, "r": 40 * u, "label": "Lock"}
@@ -122,7 +123,7 @@ func _process(delta: float) -> void:
 			_page_move = Vector2(float(raw.get("x", 0)), float(raw.get("y", 0)))
 			_page_held = bool(raw.get("held", false))
 			for name in raw.get("p", []):
-				if str(name) in ["fire", "jump", "reroll", "lock", "decoy"]:
+				if str(name) in ["fire", "jump", "reroll", "lock", "decoy", "trap"]:
 					input.set(str(name), true)
 		stick = _page_move.limit_length(1.0)
 	elif _stick_finger >= 0:
@@ -166,6 +167,7 @@ func _input(event: InputEvent) -> void:
 			KEY_F: input.reroll = true
 			KEY_R: input.lock = true
 			KEY_Q: input.decoy = true
+			KEY_T: input.trap = true
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
@@ -173,6 +175,7 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_X: input.reroll = true
 			JOY_BUTTON_Y: input.lock = true
 			JOY_BUTTON_B: input.decoy = true
+			JOY_BUTTON_LEFT_SHOULDER: input.trap = true
 			JOY_BUTTON_RIGHT_SHOULDER: input.fire = true
 
 

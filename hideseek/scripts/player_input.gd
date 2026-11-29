@@ -9,6 +9,7 @@ var fire := false            # farmers: throw the lasso
 var reroll := false          # hiders
 var lock := false            # hiders
 var decoy := false           # hiders
+var trap := false            # farmers: set a trap at your feet
 
 
 ## Read a button press once.

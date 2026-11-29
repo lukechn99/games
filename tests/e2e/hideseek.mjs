@@ -121,6 +121,13 @@ try {
   await guest.page.keyboard.down('KeyW')
   await debug(guest, (d) => dist(before, d.seen[g.me]) > 1.5, 40_000).catch(() => null)
   await guest.page.keyboard.up('KeyW')
+  // Where the guest's own game has them over the next few seconds (shown
+  // if the host's view disagrees).
+  const after = []
+  for (let i = 0; i < 6; i++) {
+    after.push((await debug(guest)).seen[g.me].map((v) => v.toFixed(2)).join(','))
+    await guest.page.waitForTimeout(500)
+  }
   await guest.page.waitForTimeout(1000)
   const gNow = (await debug(guest)).seen[g.me]
   const hd = await debug(host, (d) => dist(d.seen[g.me], gNow) < 0.6, 40_000).catch(() => null)
@@ -129,7 +136,7 @@ try {
     const [x, y] = await Promise.all([debug(host), debug(guest)])
     const fromGame = await guest.page.evaluate(() => window.__fromGame)
     const toGame = await host.page.evaluate(() => window.__toGame)
-    return `guest game sent ${y.sent}, its page got ${fromGame}, host page passed on ${toGame}, host game got ${x.got}, fps ${x.fps ?? '?'}/${y.fps ?? '?'}`
+    return `guest after stopping: ${after.join(' | ')}; guest game sent ${y.sent}, its page got ${fromGame}, host page passed on ${toGame}, host game got ${x.got}, fps ${x.fps ?? '?'}/${y.fps ?? '?'}`
   }
   assert.ok(dist(before, gNow) > 1.0, `the guest moved (${JSON.stringify(before)} -> ${JSON.stringify(gNow)}; ${await traffic()})`)
   assert.ok(dist(gNow, hView) < 0.6, `the host sees the guest where they are (${JSON.stringify(gNow)} vs ${JSON.stringify(hView)}; ${await traffic()})`)
@@ -154,11 +161,21 @@ try {
   const botIds = Object.keys(h.roles).filter((id) => !ids.includes(id))
   const startSeen = g.seen          // where everyone was when the round began
   await debug(host, (d) => d.phase === 'seek', 70_000)
-  await host.page.waitForTimeout(8000)
-  const hb = await debug(host)
+  await host.page.waitForTimeout(4000)
+  // A walking bot is always a little behind on the guest's screen (the
+  // positions take a moment to arrive, and test browsers run in slow
+  // motion), so the guest should show each bot where the host had it at
+  // some point in the last few seconds.
+  const trail = []
+  for (let i = 0; i < 8; i++) {
+    trail.push(await debug(host))
+    await host.page.waitForTimeout(500)
+  }
+  const hb = trail[trail.length - 1]
   const gb = await debug(guest)
   for (const id of botIds) {
-    assert.ok(dist(hb.seen[id], gb.seen[id]) < 0.8, `bot ${id} is in the same place on both (${JSON.stringify(hb.seen[id])} vs ${JSON.stringify(gb.seen[id])})`)
+    const near = Math.min(...trail.map((d) => dist(d.seen[id], gb.seen[id])))
+    assert.ok(near < 0.8, `bot ${id} is where the host had it moments ago (guest ${JSON.stringify(gb.seen[id])}, nearest ${near.toFixed(2)} m)`)
   }
   const moved = botIds.filter((id) => dist(startSeen[id], gb.seen[id]) > 1.0)
   assert.ok(moved.length >= 1, 'the bots have gone somewhere (hid or started hunting)')

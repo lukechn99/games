@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hideSeek, seekerCount, decide, phase, HIDE_MS, SEEK_MS, RESULTS_MS, PROPS, DECOYS, type HideSeekState } from '@/lib/games/hideseek/rules'
+import { hideSeek, seekerCount, decide, phase, HIDE_MS, TRAPS, SEEK_MS, RESULTS_MS, PROPS, DECOYS, type HideSeekState } from '@/lib/games/hideseek/rules'
 import { getGameModule } from '@/lib/games/modules'
 import { GAME_VIEWS } from '@/lib/games/ui'
 
@@ -59,6 +59,28 @@ describe('hide and seek rules', () => {
     s = ok(hideSeek.action(s, seeker, { type: 'find', hider }, ctx(SEEK + 10)))
     expect(s.members[hider]).toMatchObject({ role: 'seeker', foundAt: SEEK + 10 - 1000 })
     expect('error' in hideSeek.action(s, seeker, { type: 'find', hider }, ctx(SEEK + 20))).toBe(true)
+  })
+
+  it('farmers set three traps in the seek phase; a hider springs one once, and it shows where', () => {
+    let s = hideSeek.setup(['a', 'b', 'c', 'd'], ctx(1000, 5))
+    const seeker = Object.keys(s.members).find((id) => s.members[id]!.role === 'seeker')!
+    const hider = s.hidersAtStart[0]!
+    expect(s.members[seeker]!.traps).toBe(TRAPS)
+    expect(s.members[hider]!.traps).toBe(0)
+    expect('error' in hideSeek.action(s, seeker, { type: 'trap', at: [1, 0, 2] }, ctx(2000))).toBe(true)
+    expect('error' in hideSeek.action(s, hider, { type: 'trap', at: [1, 0, 2] }, ctx(SEEK))).toBe(true)
+    for (let i = 0; i < TRAPS; i++) s = ok(hideSeek.action(s, seeker, { type: 'trap', at: [i, 0, 2] }, ctx(SEEK + i)))
+    expect('error' in hideSeek.action(s, seeker, { type: 'trap', at: [9, 0, 2] }, ctx(SEEK + 5))).toBe(true)
+    expect(s.traps).toHaveLength(TRAPS)
+    const trap = s.traps[1]!
+    expect('error' in hideSeek.action(s, seeker, { type: 'spring', trap: trap.id }, ctx(SEEK + 10))).toBe(true)
+    s = ok(hideSeek.action(s, hider, { type: 'spring', trap: trap.id }, ctx(SEEK + 10)))
+    expect(s.traps.map((t) => t.id)).not.toContain(trap.id)
+    expect(s.springs).toEqual([{ trap: trap.id, hider, at: [1, 0, 2], t: SEEK + 10 - 1000 }])
+    expect('error' in hideSeek.action(s, hider, { type: 'spring', trap: trap.id }, ctx(SEEK + 11))).toBe(true)
+    // A found hider becomes a farmer with traps of their own.
+    s = ok(hideSeek.action(s, seeker, { type: 'find', hider }, ctx(SEEK + 20)))
+    expect(s.members[hider]!.traps).toBe(TRAPS)
   })
 
   it('hiders drop three decoys of their prop; a farmer lassoing one pops it', () => {

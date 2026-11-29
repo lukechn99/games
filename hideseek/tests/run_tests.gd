@@ -20,6 +20,7 @@ func _run() -> void:
 	_test_prop_pool()
 	_test_rerolls()
 	_test_finding()
+	_test_traps_rules()
 	_test_night()
 	_test_dealing_roles()
 	_test_decoys()
@@ -27,12 +28,14 @@ func _run() -> void:
 	_test_spark_schedule()
 	await _test_bale_jumps_onto_stack()
 	await _test_seeker_jumps_onto_stack()
+	await _test_house_ramps()
 	await _test_jump_height()
 	await _test_rake_leans_on_lock()
 	await _test_lasso()
 	await _test_lasso_stops_at_round_props()
 	await _test_edge_flash()
 	await _test_phone_controls_after_turning()
+	await _test_traps_in_game()
 	await _test_bots_play_a_round()
 	print("\n%d passed, %d failed" % [passes, failures])
 	print("hide and seek checks: %d failures" % failures)
@@ -133,6 +136,26 @@ func _test_night() -> void:
 	w.free()
 
 
+## Farmers set three traps in the seek phase; a hider springs each once and
+## it's recorded where, for the mini map. A found hider gets traps.
+func _test_traps_rules() -> void:
+	var r := _rng(5)
+	var st := HideRules.setup(["a", "b", "c", "d"], 1000.0, r)
+	var seek := 1000.0 + HideRules.HIDE_MS + 1.0
+	var sk := _seeker_of(st)
+	var h: String = st["hidersAtStart"][0]
+	check(HideRules.action(st, sk, {"type": "trap", "at": [1, 0, 2]}, 2000.0, r).has("error"), "no traps in the hide phase")
+	for i in HideRules.TRAPS:
+		st = HideRules.action(st, sk, {"type": "trap", "at": [i, 0, 2]}, seek + i, r)["state"]
+	check(HideRules.action(st, sk, {"type": "trap", "at": [9, 0, 2]}, seek + 5, r).has("error") and st["traps"].size() == HideRules.TRAPS, "three traps a farmer, then no more")
+	var tid: String = st["traps"][1]["id"]
+	st = HideRules.action(st, h, {"type": "spring", "trap": tid}, seek + 10, r)["state"]
+	check(st["traps"].size() == HideRules.TRAPS - 1 and st["springs"].size() == 1 and st["springs"][0]["at"] == [1, 0, 2], "a hider springs a trap once; it's recorded where")
+	check(HideRules.action(st, h, {"type": "spring", "trap": tid}, seek + 11, r).has("error"), "a sprung trap is used up")
+	st = HideRules.action(st, sk, {"type": "find", "hider": h}, seek + 20, r)["state"]
+	check(int(st["members"][h]["traps"]) == HideRules.TRAPS, "a found hider gets traps of their own")
+
+
 func _test_finding() -> void:
 	var r := _rng(5)
 	var st := HideRules.setup(["a", "b", "c", "d"], 1000.0, r)
@@ -191,11 +214,11 @@ func _test_rules_match_the_room() -> void:
 		check(true, "rules.ts not found here; skipped")
 		return
 	var num := func(name: String) -> float:
-		var re := RegEx.create_from_string("export const %s = ([0-9_]+)" % name)
+		var re := RegEx.create_from_string("export const %s = ([0-9_.]+)" % name)
 		var m := re.search(ts)
 		return float(m.get_string(1).replace("_", "")) if m else -1.0
 	var pairs := {"DECOYS": HideRules.DECOYS, "HIDE_MS": HideRules.HIDE_MS, "SEEK_MS": HideRules.SEEK_MS, "RESULTS_MS": HideRules.RESULTS_MS,
-		"REROLLS": HideRules.REROLLS}
+		"REROLLS": HideRules.REROLLS, "TRAPS": HideRules.TRAPS, "TRAP_RADIUS": HideRules.TRAP_RADIUS, "PING_MS": HideRules.PING_MS}
 	var bad := []
 	for k in pairs:
 		if num.call(k) != float(pairs[k]):
@@ -282,6 +305,36 @@ func _test_bale_jumps_onto_stack() -> void:
 	await _frames(40)
 	check(p.global_position.y > 0.95 and p.global_position.y < 1.1 and absf(p.global_position.z) < 0.5, "a bale hider jumps onto a double stack of bales", "at %v" % p.global_position)
 	w.free()
+
+
+## Walking into the farmhouse needs no jump (owner, 2026-11-28): up the
+## porch ramp and in the front door, and in at the back door, for a farmer
+## and for a hider shaped like a crate.
+func _test_house_ramps() -> void:
+	var bad := []
+	var hx: float = TestBarn.HOUSE.x
+	var hw: float = TestBarn.HOUSE_HALF.x
+	for walk in [["front", Vector3(hx + hw + 5.0, 0.05, TestBarn.HOUSE.z + TestBarn.FRONT_DOOR), PI / 2, -1.0],
+			["back", Vector3(hx - hw - 3.0, 0.05, TestBarn.HOUSE.z + TestBarn.BACK_DOOR), -PI / 2, 1.0]]:
+		for who in [["seeker", ""], ["hider", "crate"]]:
+			var w := Node3D.new()
+			root.add_child(w)
+			TestBarn.build(w)
+			var p := Player.new()
+			p.controlled = true
+			p.role = who[0]
+			p.kind = who[1]
+			p.yaw = walk[2]
+			p.position = walk[1]
+			w.add_child(p)
+			await _frames(10)
+			p.input.move = Vector2(0, 1)
+			await _frames(150)
+			var inside: bool = (p.global_position.x - hx) * walk[3] > -hw + 1.0
+			if not (inside and p.global_position.y > 0.25):
+				bad.append("%s %s stuck at %v" % [walk[0], who[0], p.global_position.snapped(Vector3(0.01, 0.01, 0.01))])
+			w.free()
+	check(bad.is_empty(), "farmers and hiders walk into the farmhouse by both doors without jumping", str(bad))
 
 
 func _test_seeker_jumps_onto_stack() -> void:
@@ -473,6 +526,58 @@ func _test_phone_controls_after_turning() -> void:
 
 ## A whole practice round, played headless at full speed: you hide (and
 ## stay put), a seeker bot hunts, three... hider bots take free spots.
+## Traps in the real game loop: a farmer bot sets one; the hider (you)
+## can't see it, walks over it and springs it; it's used up and recorded.
+## A farmer's mini map shows the sprung trap; a hider has no mini map.
+func _test_traps_in_game() -> void:
+	OS.set_environment("HS_TEST", "1")
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	game.set("_query", {})
+	root.add_child(game)
+	game.call("_force_role", "hider")
+	game.session.state["hideMs"] = 500.0
+	game.session.state["hidersAtStart"] = game.session.state["seats"].filter(func(x): return game.session.state["members"][x]["role"] == "hider")
+	await process_frame
+	game.call("_new_round")
+	for i in 60:
+		await physics_frame
+	var farmer := ""
+	for id in game.brains:
+		if game.brains[id] is Bots.Seeker:
+			farmer = id
+	var me: Player = game.me
+	var ahead := me.global_position + Basis(Vector3.UP, me.yaw) * Vector3(0, 0, -1.6)
+	game.call("_set_trap", farmer, ahead)
+	await process_frame
+	var traps: Array = game.session.state["traps"]
+	var node: Node3D = game._traps.values()[0] if game._traps.size() else null
+	check(traps.size() == 1 and node != null and not node.visible, "a farmer sets a trap; hiders can't see it", str(traps.size()))
+	check(not game.hud.minimap.visible, "hiders have no mini map")
+	var stick: PlayerInput = game.hud.controls.input     # the game reads your input from here
+	for i in 90:
+		stick.move = Vector2(0, 1)
+		await physics_frame
+	stick.move = Vector2.ZERO
+	var springs: Array = game.session.state["springs"]
+	check(springs.size() == 1 and game.session.state["traps"].is_empty(), "walking over it springs it, once, and it's used up", "springs %d traps %d" % [springs.size(), game.session.state["traps"].size()])
+	game.queue_free()
+	await process_frame
+	var g2: Node3D = load("res://scenes/main.tscn").instantiate()
+	g2.set("_query", {})
+	root.add_child(g2)
+	g2.call("_force_role", "seeker")
+	await process_frame
+	g2.call("_new_round")
+	await process_frame
+	var now := HideRules.elapsed(g2.session.state, g2.session.now_ms())
+	g2.session.state["springs"] = [{"trap": "x", "hider": "y", "at": [3.0, 0.0, 20.0], "t": now}]
+	g2.call("_update_minimap")
+	var map: Minimap = g2.hud.minimap
+	check(map.visible and map.pings.size() == 1 and map.at(Vector3(3, 0, 20)).y > map.side * 0.75, "a farmer's mini map shows where a trap went off", "visible %s pings %d" % [map.visible, map.pings.size()])
+	g2.queue_free()
+	await process_frame
+
+
 func _test_bots_play_a_round() -> void:
 	OS.set_environment("HS_TEST", "1")
 	var game: Node3D = load("res://scenes/main.tscn").instantiate()

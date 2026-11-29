@@ -19,6 +19,9 @@ const SPARK_GAP := 1.0           # hiders spark one at a time
 const WARNING := 5.0             # edge flash before your own burst
 const REROLLS := 2
 const DECOYS := 3
+const TRAPS := 3             # per farmer per round, each works once
+const TRAP_RADIUS := 1.5     # a hider moving this close springs one
+const PING_MS := 10000.0     # a sprung trap shows on the mini map this long
 const JUMP_HEIGHT := 1.3
 
 ## Same order as PROPS in rules.ts.
@@ -58,12 +61,12 @@ static func deal(prev: Dictionary, now: float, rng: RandomNumberGenerator) -> Di
 	for id in seats:
 		var seeker := seekers.has(id)
 		members[id] = {"role": "seeker" if seeker else "hider", "prop": "" if seeker else random_prop(rng),
-			"rerolls": 0 if seeker else REROLLS, "decoys": 0 if seeker else DECOYS, "foundAt": null}
+			"rerolls": 0 if seeker else REROLLS, "decoys": 0 if seeker else DECOYS, "traps": TRAPS if seeker else 0, "foundAt": null}
 		if seeker:
 			sought[id] = int(sought.get(id, 0)) + 1
 	return {"round": int(prev["round"]) + 1, "seed": rng.randi_range(0, 999999999), "startAt": now,
 		"hideMs": HIDE_MS, "seekMs": SEEK_MS, "seats": seats, "members": members,
-		"hidersAtStart": seats.filter(func(id): return not seekers.has(id)), "finds": [], "decoys": [],
+		"hidersAtStart": seats.filter(func(id): return not seekers.has(id)), "finds": [], "decoys": [], "traps": [], "springs": [],
 		"scores": prev.get("scores", {}).duplicate(), "winner": null, "overAt": null, "sought": sought}
 
 
@@ -129,6 +132,27 @@ static func action(s: Dictionary, pid: String, a: Dictionary, now: float, rng: R
 			if left.size() == n["decoys"].size():
 				return {"error": "No such decoy."}
 			n["decoys"] = left
+		"trap":
+			var at: Variant = a.get("at")
+			if m["role"] != "seeker" or ph != "seek" or int(m.get("traps", 0)) <= 0:
+				return {"error": "No traps to set now."}
+			if not (at is Array and at.size() == 3):
+				return {"error": "Bad trap."}
+			var id := "%s-t%d" % [who, TRAPS - int(m["traps"]) + 1]
+			m["traps"] = int(m["traps"]) - 1
+			n["traps"].append({"id": id, "by": who, "at": at})
+		"spring":
+			var tid := str(a.get("trap", ""))
+			if m["role"] != "hider" or ph != "seek":
+				return {"error": "Can't spring now."}
+			var trap: Variant = null
+			for t in n["traps"]:
+				if t["id"] == tid:
+					trap = t
+			if trap == null:
+				return {"error": "No such trap."}
+			n["traps"] = n["traps"].filter(func(t): return t["id"] != tid)
+			n["springs"].append({"trap": tid, "hider": who, "at": trap["at"], "t": elapsed(s, now)})
 		"find":
 			var hid := str(a.get("hider", ""))
 			if m["role"] != "seeker" or ph != "seek" or not n["members"].has(hid) or n["members"][hid]["role"] != "hider":
@@ -136,6 +160,7 @@ static func action(s: Dictionary, pid: String, a: Dictionary, now: float, rng: R
 			var at := elapsed(s, now)
 			var h: Dictionary = n["members"][hid]
 			h["role"] = "seeker"
+			h["traps"] = TRAPS
 			h["foundAt"] = at
 			n["finds"].append({"seeker": who, "hider": hid, "at": at})
 		_:

@@ -23,6 +23,12 @@ export const SEEK_MS = 180_000
 export const RESULTS_MS = 8_000
 export const REROLLS = 2
 export const DECOYS = 3
+/** Traps each farmer can set per round; each works once (owner, 2026-11-28). */
+export const TRAPS = 3
+/** A hider moving this close (m) to a trap springs it (checked by the hider's game). */
+export const TRAP_RADIUS = 1.5
+/** How long a sprung trap shows on the farmers' mini map (ms). */
+export const PING_MS = 10000
 
 export interface Member {
   role: 'hider' | 'seeker'
@@ -31,6 +37,8 @@ export interface Member {
   rerolls: number
   /** Decoys left to drop this round (hiders). */
   decoys: number
+  /** Traps left to set this round (farmers). */
+  traps: number
   /** Ms into the round when found, or null. */
   foundAt: number | null
 }
@@ -50,6 +58,10 @@ export interface HideSeekState {
   finds: { seeker: PlayerId; hider: PlayerId; at: number }[]
   /** Copies of hiders' props dropped as decoys; lassoing one pops it. */
   decoys: Decoy[]
+  /** Farmers' traps waiting to be sprung (seen only by farmers). */
+  traps: Trap[]
+  /** Traps sprung this round: where and when, for the mini map. */
+  springs: Spring[]
   /** Match points (design 5). */
   scores: Record<PlayerId, number>
   winner: 'seekers' | 'hiders' | null
@@ -68,10 +80,26 @@ export interface Decoy {
   q: [number, number, number, number]
 }
 
+export interface Trap {
+  id: string
+  by: PlayerId
+  at: [number, number, number]
+}
+
+export interface Spring {
+  trap: string
+  hider: PlayerId
+  at: [number, number, number]
+  /** Ms into the round. */
+  t: number
+}
+
 export type HideSeekAction =
   | { type: 'reroll'; as?: PlayerId }
   | { type: 'decoy'; at: [number, number, number]; q: [number, number, number, number]; as?: PlayerId }
   | { type: 'pop'; decoy: string; as?: PlayerId }
+  | { type: 'trap'; at: [number, number, number]; as?: PlayerId }
+  | { type: 'spring'; trap: string; as?: PlayerId }
   | { type: 'find'; hider: PlayerId; as?: PlayerId }
 
 export type HideSeekView = HideSeekState & { me: PlayerId | null }
@@ -103,6 +131,7 @@ function deal(s: Pick<HideSeekState, 'seats' | 'scores' | 'sought'> & { round: n
       prop: seeker ? '' : randomProp(random),
       rerolls: seeker ? 0 : REROLLS,
       decoys: seeker ? 0 : DECOYS,
+      traps: seeker ? TRAPS : 0,
       foundAt: null,
     }
   }
@@ -119,6 +148,8 @@ function deal(s: Pick<HideSeekState, 'seats' | 'scores' | 'sought'> & { round: n
     hidersAtStart: s.seats.filter((id) => !seekers.has(id)),
     finds: [],
     decoys: [],
+    traps: [],
+    springs: [],
     scores: s.scores,
     winner: null,
     overAt: null,
@@ -202,6 +233,22 @@ export const hideSeek: GameModule<HideSeekState, HideSeekAction, HideSeekView> =
         if (!s.decoys.some((d) => d.id === a.decoy)) return { error: 'No such decoy.' }
         return { state: { ...s, decoys: s.decoys.filter((d) => d.id !== a.decoy) } }
       }
+      case 'trap': {
+        if (m.role !== 'seeker') return { error: 'Only farmers set traps.' }
+        if (ph !== 'seek') return { error: 'Wait for the seek phase.' }
+        if (m.traps <= 0) return { error: 'No traps left.' }
+        if (!isVec(a.at, 3)) return { error: 'Bad trap.' }
+        const trap: Trap = { id: `${who}-t${TRAPS - m.traps + 1}`, by: who, at: a.at }
+        return { state: { ...s, members: { ...s.members, [who]: { ...m, traps: m.traps - 1 } }, traps: [...s.traps, trap] } }
+      }
+      case 'spring': {
+        if (m.role !== 'hider') return { error: 'Only hiders spring traps.' }
+        if (ph !== 'seek') return { error: 'Wait for the seek phase.' }
+        const trap = s.traps.find((t) => t.id === a.trap)
+        if (!trap) return { error: 'No such trap.' }
+        const spring: Spring = { trap: trap.id, hider: who, at: trap.at, t: elapsed(s, ctx.now) }
+        return { state: { ...s, traps: s.traps.filter((t) => t.id !== trap.id), springs: [...s.springs, spring] } }
+      }
       case 'find': {
         if (m.role !== 'seeker') return { error: 'Only seekers find.' }
         if (ph !== 'seek') return { error: 'Wait for the seek phase.' }
@@ -211,7 +258,7 @@ export const hideSeek: GameModule<HideSeekState, HideSeekAction, HideSeekView> =
         const members = {
           ...s.members,
           // A found hider joins the seekers.
-          [a.hider]: { ...h, role: 'seeker' as const, foundAt: at },
+          [a.hider]: { ...h, role: 'seeker' as const, traps: TRAPS, foundAt: at },
         }
         return { state: settle({ ...s, members, finds: [...s.finds, { seeker: who, hider: a.hider, at }] }, ctx.now) }
       }

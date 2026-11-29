@@ -39,6 +39,10 @@ var _shown_over := false
 var _known: Dictionary = {}      # id -> {role, prop} last seen, to spot changes
 var _decoys := {}                # decoy id -> its solid body (with the mesh)
 var _decoyed := {}               # hider bots that have dropped their decoys
+var _traps := {}                 # trap id -> its mesh (farmers see them)
+var _springs_seen := 0           # sprung traps already announced
+var _sprung := {}                # trap ids this game has reported sprung
+var _bot_trap_t := {}            # farmer bot id -> seconds to its next trap
 var _debug_t := 0.0
 var _shots_seen := 0             # others' shots shown here
 var _sent := 0
@@ -166,12 +170,16 @@ func _sync() -> void:
 	else:
 		_update_members()
 	_sync_decoys()
+	_sync_traps()
 
 
 func _new_round() -> void:
 	var s := session.state
 	_round = int(s["round"])
 	_shown_over = false
+	_springs_seen = 0
+	_sprung.clear()
+	_bot_trap_t.clear()
 	for l in _lassos.values():
 		if is_instance_valid(l):
 			l.queue_free()
@@ -365,6 +373,15 @@ func _process(delta: float) -> void:
 			hud.toast("No prop switches left", 1.5)
 	if input.take("lock"):
 		me.toggle_lock()
+	if input.take("trap") and me.role == "seeker" and ph != "over":
+		if ph != "seek":
+			hud.toast("Traps once the seeking starts", 1.5)
+		elif int(mine.get("traps", 0)) > 0:
+			_set_trap(session.me, me.global_position)
+			hud.toast("Trap set (%d left)" % (int(mine.get("traps", 0)) - 1), 1.4)
+		else:
+			hud.toast("No traps left", 1.5)
+	_update_minimap()
 	if input.take("decoy") and me.role == "hider" and ph != "over":
 		if int(mine.get("decoys", 0)) > 0:
 			_drop_decoy(session.me, me.global_transform.origin, me.prop_basis)
@@ -424,6 +441,9 @@ func _physics_process(delta: float) -> void:
 	for id in brains:
 		if brains[id] is Bots.Seeker:
 			brains[id].think(delta, seek, suspects, hiders, _bot_fire.bind(id))
+	if seek:
+		_check_springs(hiders)
+		_bot_traps(delta)
 
 
 ## Drop a decoy for `id` (you or a bot this game runs).
@@ -476,6 +496,117 @@ func _sync_decoys() -> void:
 		body.add_child(mi)
 		add_child(body)
 		_decoys[id] = body
+
+
+# --- traps (owner, 2026-11-28) -------------------------------------------
+# Farmers set traps at their feet (3 a round, each works once). A hider
+# moving close springs one: the hider's own game notices (it knows where it
+# is) and tells the rules; every farmer then sees where on the mini map.
+# Only farmers see the traps themselves.
+
+func _set_trap(id: String, at: Vector3) -> void:
+	var a := {"type": "trap", "at": [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)]}
+	if id != session.me:
+		a["as"] = id
+	session.act(a)
+
+
+func _sync_traps() -> void:
+	var want := {}
+	var farmer := me != null and me.role == "seeker"
+	for t in session.state.get("traps", []):
+		want[str(t["id"])] = t
+	for id in _traps.keys():
+		if not want.has(id):
+			_traps[id].queue_free()
+			_traps.erase(id)
+	for id in want:
+		if not _traps.has(id):
+			var at: Array = want[id]["at"]
+			var node := Trap.make()
+			node.position = Vector3(at[0], at[1], at[2])
+			add_child(node)
+			_traps[id] = node
+		_traps[id].visible = farmer
+	# Newly sprung traps: farmers hear about it, bots go and look.
+	var springs: Array = session.state.get("springs", [])
+	while _springs_seen < springs.size():
+		var sp: Dictionary = springs[_springs_seen]
+		_springs_seen += 1
+		var at: Array = sp["at"]
+		var p := Vector3(at[0], at[1], at[2])
+		if farmer:
+			hud.toast("A trap went off!", 2.0)
+		for id in brains:
+			if brains[id] is Bots.Seeker:
+				brains[id].hear(p)
+
+
+## Hiders this game moves (you, and hider bots on the host) spring any trap
+## they move close to, once.
+func _check_springs(hiders: Array) -> void:
+	var traps: Array = session.state.get("traps", [])
+	if traps.is_empty():
+		return
+	for h: Player in hiders:
+		if not h.controlled or h.remote:
+			continue
+		if Vector2(h.velocity.x, h.velocity.z).length() < 0.5:
+			continue
+		for t in traps:
+			var id := str(t["id"])
+			if _sprung.has(id):
+				continue
+			var at := Vector3(t["at"][0], t["at"][1], t["at"][2])
+			if Vector2(h.global_position.x - at.x, h.global_position.z - at.z).length() < HideRules.TRAP_RADIUS and absf(h.global_position.y - at.y) < 1.5:
+				_sprung[id] = true
+				var a := {"type": "spring", "trap": id}
+				if h != me:
+					a["as"] = h.id
+				session.act(a)
+				Sparks.burst(self, at + Vector3(0, 0.3, 0), false)
+				if h == me:
+					hud.toast("You sprang a trap! The farmers know where.", 2.5)
+
+
+## Farmer bots set a trap now and then while they patrol.
+func _bot_traps(delta: float) -> void:
+	for id in brains:
+		if not brains[id] is Bots.Seeker:
+			continue
+		var m: Dictionary = session.state["members"].get(id, {})
+		if m.is_empty() or int(m.get("traps", 0)) <= 0:
+			continue
+		var left: float = _bot_trap_t.get(id, _rng.randf_range(10.0, 25.0)) - delta
+		if left <= 0.0:
+			_set_trap(id, brains[id].body.global_position)
+			left = _rng.randf_range(20.0, 35.0)
+		_bot_trap_t[id] = left
+
+
+## The farmers' mini map: you, the other farmers, your traps, and where
+## traps went off (for HideRules.PING_MS).
+func _update_minimap() -> void:
+	var map: Minimap = hud.minimap
+	map.visible = me.role == "seeker" and not session.state.is_empty()
+	if not map.visible:
+		return
+	map.me = me.global_position
+	map.yaw = me.yaw
+	map.farmers = []
+	for id in roster:
+		var p: Player = roster[id]
+		if p != me and p.role == "seeker":
+			map.farmers.append([p.global_position, p.shirt])
+	map.traps = []
+	for t in session.state.get("traps", []):
+		map.traps.append(Vector3(t["at"][0], t["at"][1], t["at"][2]))
+	map.pings = []
+	var now := HideRules.elapsed(session.state, session.now_ms())
+	for sp in session.state.get("springs", []):
+		var age: float = (now - float(sp["t"])) / HideRules.PING_MS
+		if age >= 0.0 and age < 1.0:
+			map.pings.append([Vector3(sp["at"][0], sp["at"][1], sp["at"][2]), age])
 
 
 func _bot_fire(brain: Bots.Seeker, _target: Node3D, aim: Vector3, id: String) -> void:

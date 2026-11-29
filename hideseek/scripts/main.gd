@@ -12,7 +12,7 @@ extends Node3D
 ##
 ## Test links (practice): ?role=hider|seeker, ?hide=SECONDS, ?t=SECONDS
 ## (start the clock there), ?slow=K (game speed, for pictures), ?bots=N, ?at=X,Z[,Y]&look=YAW,PITCH (degrees),
-## ?day (the sunny farm instead of night), ?seed=N, ?sparknow, ?relief=off, ?shadows=off, ?grass=off, ?lamps=off (each =on to
+## ?quality=full|phone (Quality), ?day (the sunny farm instead of night), ?seed=N, ?sparknow, ?relief=off, ?shadows=off, ?grass=off, ?lamps=off (each =on to
 ## force it where there is no graphics card), ?ambient=E&sunscale=K.
 
 const PRACTICE_HIDE := 15.0      # practice hides for 15 s; rooms use 45
@@ -45,7 +45,8 @@ var _sprung := {}                # trap ids this game has reported sprung
 var _bot_trap_t := {}            # farmer bot id -> seconds to its next trap
 var _debug_t := 0.0
 var _bench: FarmBench            # ?bench: the phone benchmark
-var _insides := {}                # building -> nodes of its inside (TestBarn.cull_insides)
+var _insides := {}
+var _quality := "full"             # Quality set to use (applied once the farm is built)                # building -> nodes of its inside (TestBarn.cull_insides)
 var _shots_seen := 0             # others' shots shown here
 var _sent := 0
 var _got := 0
@@ -66,11 +67,13 @@ func _ready() -> void:
 	Meadow.enabled = _query.get("grass", extra) != "off"
 	Props.house_lamps = _query.get("lamps", extra) != "off"
 	TestBarn.night = not _query.has("day")
+	_quality = str(_query.get("quality", Quality.default_for_device()))
 	Player.torch_shadows = not soft
 	var shadows: bool = _query.get("shadows", extra) != "off"
 	TestBarn.shadow_split = int(_query.get("splits", "1"))
 	TestBarn.environment(self, shadows, float(_query.get("sunscale", "-1")), float(_query.get("ambient", "-1")))
 	TestBarn.build(self)
+	Quality.apply(self, _quality)
 	for body in get_node("Scenery").get_children():
 		if body is StaticBody3D:
 			_scenery.append([body, body.global_position + body.global_basis.y * Props.size(body.get_meta("prop")).y * 0.5])
@@ -141,7 +144,8 @@ func _lineup() -> void:
 		var f := Farmhand.new()
 		f.colour = Farmhand.colour_at(i)
 		f.position = Vector3(-2.4 + i * 1.6, 0, 15.5)
-		f.rotation.y = -0.45 + i * 0.3
+		f.rotation.y = PI - 0.45 + i * 0.3     # facing the camera in the yard
+		f.holding_torch = i % 2 == 0
 		add_child(f)
 		_line.append(f)
 

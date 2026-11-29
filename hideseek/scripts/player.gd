@@ -27,6 +27,9 @@ var camera: Camera3D
 var _farmhand: Farmhand
 var _torch: SpotLight3D          # farmers' flashlight at night
 var _beam: MeshInstance3D        # a faint cone others see
+var _held: Node3D                # your own flashlight, bottom right of your view
+const HELD_AT := Vector3(0.16, -0.2, 0.2)     # your flashlight model, in camera space (grip ends up low right)
+const HELD_SIZE := 0.6                        # smaller than the one others see: it's right by your eye
 static var torch_shadows := true # your own flashlight casts shadows (off: no graphics card)
 var _shape: CollisionShape3D
 var _visual: MeshInstance3D
@@ -83,6 +86,7 @@ func set_role(r: String, prop := "") -> void:
 		if not has_camera and _farmhand == null:
 			_farmhand = Farmhand.new()
 			_farmhand.colour = shirt
+			_farmhand.build()
 			add_child(_farmhand)
 	if _farmhand:
 		_farmhand.visible = role == "seeker"
@@ -170,6 +174,8 @@ func _physics_process(delta: float) -> void:
 ## from their farmhand, pointing where they face, with a faint beam so you
 ## can see where a farmer is looking.
 func _flashlight(on: bool) -> void:
+	if _farmhand:
+		_farmhand.holding_torch = on
 	if not on:
 		if _torch:
 			_torch.queue_free()
@@ -177,6 +183,9 @@ func _flashlight(on: bool) -> void:
 		if _beam:
 			_beam.queue_free()
 			_beam = null
+		if _held:
+			_held.queue_free()
+			_held = null
 		return
 	if _torch:
 		return
@@ -187,17 +196,31 @@ func _flashlight(on: bool) -> void:
 	_torch.spot_angle_attenuation = 0.7
 	_torch.spot_attenuation = 0.6
 	if camera:
+		# You see the flashlight you hold, bottom right; the light comes
+		# from its lens (owner, 2026-11-29).
+		_held = Node3D.new()
+		_held.position = HELD_AT
+		_held.rotation.x = PI / 2               # the model points down -Y: turn it ahead
+		_held.scale = Vector3.ONE * HELD_SIZE
+		var mi := MeshInstance3D.new()
+		mi.mesh = Farmhand.torch_mesh()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_held.add_child(mi)
+		camera.add_child(_held)
 		_torch.light_energy = 4.0
 		_torch.shadow_enabled = torch_shadows
-		_torch.position = Vector3(0.18, -0.2, 0.0)
+		_torch.position = HELD_AT + Vector3(Farmhand.TORCH_LENS.x, -Farmhand.TORCH_LENS.z, Farmhand.TORCH_LENS.y) * Farmhand.S * HELD_SIZE
+		_torch.rotation.x = 0.04
 		camera.add_child(_torch)
 		return
 	_torch.light_energy = 2.4
 	_torch.shadow_enabled = false
-	var holder: Node3D = _farmhand if _farmhand else self
-	_torch.position = Vector3(0.22, 1.15, -0.25)
-	_torch.rotation.x = -0.2
-	holder.add_child(_torch)
+	if _farmhand:
+		_farmhand.torch_mount.add_child(_torch)    # from the lens of the flashlight in hand
+	else:
+		_torch.position = Vector3(0.22, 1.15, -0.25)
+		_torch.rotation.x = -0.2
+		add_child(_torch)
 	_beam = MeshInstance3D.new()
 	var cone := CylinderMesh.new()
 	cone.top_radius = 0.06

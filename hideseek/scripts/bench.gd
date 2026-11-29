@@ -10,7 +10,11 @@ extends Node
 ## alike). It ends with a Copy result button: plain text to paste back.
 
 var speed := 6.0                   # m/s along the route (tests run it faster)
-const SETTINGS := ["everything", "no lamps", "3D at 75%", "no grass", "no torch shadow", "all four off"]
+## Round 2 (2026-11-29): the first run said only cutting everything was
+## smooth once the phone was warm, so this compares the full farm with the
+## phone set (Quality) and the phone set without the flashlight's shadow.
+const SETTINGS := ["everything", "phone set", "phone, no torch shadow"]
+const SETTLE := 2.0                # s ignored after each switch (it can hitch)
 ## Where the route goes (x, y, z: y is the floor). Through doors, not walls.
 const ROUTE := [
 	Vector3(0, 0, 24), Vector3(0, 0, 13), Vector3(0, 0, 3), Vector3(-4.5, 0, -5),
@@ -33,6 +37,8 @@ var _last_us := 0
 var _results: Array = []
 var report := ""                   # the finished result text           # [setting, fps, p95, late %, draws, tris k, valid]
 var _paused := false
+var _why: Array[String] = []       # what made the run not count
+var _settle := 0.0
 var _label: Label
 var done := false
 var _grass: Node3D
@@ -68,6 +74,7 @@ func _notification(what: int) -> void:
 	# A phone call, the app switcher, a hidden tab: the run no longer counts.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		_paused = true
+		_why.append("the app lost focus in pass %d" % _pass)
 
 
 func _physics_process(delta: float) -> void:
@@ -88,10 +95,13 @@ func _process(_delta: float) -> void:
 	if done:
 		return
 	var now := Time.get_ticks_usec()
-	if _last_us > 0:
+	if _last_us > 0 and _settle > 0.0:
+		_settle -= (now - _last_us) / 1000000.0
+	elif _last_us > 0:
 		var ms := (now - _last_us) / 1000.0
 		if ms > 1000.0:
 			_paused = true             # the page stopped drawing for a while
+			_why.append("a %.1f s frame in pass %d" % [ms / 1000.0, _pass])
 		_frames.append(ms)
 		_draws += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 		_tris += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
@@ -113,6 +123,7 @@ func _finish_pass() -> void:
 	_draws = 0.0
 	_tris = 0.0
 	_last_us = 0
+	_settle = SETTLE
 	if _pass >= _plan.size():
 		_report()
 		return
@@ -122,14 +133,9 @@ func _finish_pass() -> void:
 ## Switch to a setting. -1 (warm-up) is the same as "everything".
 func _apply(i: int) -> void:
 	var name: String = SETTINGS[maxi(i, 0)]
-	var all_off := name == "all four off"
-	for lamp in get_tree().get_nodes_in_group("lamps"):
-		(lamp as Light3D).visible = not (all_off or name == "no lamps")
-	get_viewport().scaling_3d_scale = _base_scale * (0.75 if all_off or name == "3D at 75%" else 1.0)
-	if _grass:
-		_grass.visible = not (all_off or name == "no grass")
+	Quality.apply(game, "full" if name == "everything" else "phone")
 	if me and me._torch:
-		me._torch.shadow_enabled = Player.torch_shadows and not (all_off or name == "no torch shadow")
+		me._torch.shadow_enabled = Player.torch_shadows and name != "phone, no torch shadow"
 
 
 func _stats(setting: String) -> Array:
@@ -158,7 +164,7 @@ func _point_at(dist: float) -> Vector3:
 
 func _report() -> void:
 	done = true
-	_apply(0)
+	Quality.apply(game, str(game.get("_quality")))
 	var vp := get_viewport()
 	var dpr := 1.0
 	if OS.has_feature("web"):
@@ -166,7 +172,7 @@ func _report() -> void:
 	var lamps := get_tree().get_nodes_in_group("lamps").size()
 	var lines := ["nb-bench build=%s screen=%dx%d dpr=%.1f scale=%.2f lamps=%d torch_shadow=%s grass=%s%s" % [
 		BuildId.ID, vp.size.x, vp.size.y, dpr, _base_scale, lamps, Player.torch_shadows, _grass != null,
-		"" if not _paused else " INVALID (interrupted: run it again)"]]
+		"" if not _paused else " INVALID (%s: run it again)" % ", ".join(_why)]]
 	lines.append("in order run:")
 	for r in _results:
 		lines.append("  %-16s fps=%.1f p95=%.0fms late=%.1f%% draws=%d tris=%dk" % [r[0], r[1], r[2], r[3], r[4], r[5]])

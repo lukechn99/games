@@ -508,14 +508,7 @@ static func _house(b: Surfaces.Builder, solid: StaticBody3D, root: Node3D = null
 	# Warm light from the fire, and a lamp in the kitchen and each bedroom.
 	if root and Props.house_lamps:
 		for l in [[Vector3(0, f + 0.7, -iz + 1.1), Color(1.0, 0.62, 0.3), 1.3, 5.5], [Vector3(-1.0, 3.0, -0.3), Color(1.0, 0.88, 0.7), 0.9, 5.5], [Vector3(-2.2, 3.0, 4.2), Color(1.0, 0.88, 0.7), 0.8, 4.5], [Vector3(2.2, 3.0, 4.2), Color(1.0, 0.88, 0.7), 0.8, 4.5]]:
-			var lamp := OmniLight3D.new()
-			lamp.position = c + l[0]
-			lamp.light_color = l[1]
-			lamp.light_energy = l[2]
-			lamp.omni_range = l[3]
-			lamp.shadow_enabled = false
-			lamp.add_to_group("lamps")
-			root.add_child(lamp)
+			lamp(root, c + l[0], l[3], l[2], l[1], f)
 
 
 ## A ramp from the ground up to `top` (its high edge at `edge`), running
@@ -940,14 +933,8 @@ static func _night(root: Node3D) -> void:
 	for l in [[Vector3(0, 3.7, -8.0), 7.5, 1.4], [Vector3(0, 3.7, -2.0), 7.5, 1.4], [Vector3(0, 2.6, 7.5), 6.0, 1.1],
 			[Vector3(0, 5.0, 12.6), 9.0, 1.3], [Vector3(0, 5.0, -12.6), 9.0, 1.3], [HOUSE + Vector3(HOUSE_HALF.x + 0.4, 3.0, FRONT_DOOR - 1.0), 6.5, 1.2]]:
 		if Props.house_lamps:
-			var lamp := OmniLight3D.new()
-			lamp.position = l[0]
-			lamp.omni_range = l[1]
-			lamp.light_energy = l[2]
-			lamp.light_color = Color(1.0, 0.8, 0.5)
-			lamp.shadow_enabled = false
-			lamp.add_to_group("lamps")
-			root.add_child(lamp)
+			var porch: bool = (l[0] as Vector3).x < -10.0
+			lamp(root, l[0], l[1], l[2], Color(1.0, 0.8, 0.5), HOUSE_FLOOR if porch else 0.0)
 		var bulb := MeshInstance3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = 0.09
@@ -959,6 +946,57 @@ static func _night(root: Node3D) -> void:
 		bulb.position = l[0]
 		bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(bulb)
+
+
+## A lamp: a real light (group "lamps"), and a soft painted pool of light
+## on the floor under it (group "lamp_pools") for when real lamps are off
+## (Quality "phone": each real light redraws what it touches; racing
+## LEARNINGS). Only one of the two shows.
+static func lamp(root: Node3D, at: Vector3, reach: float, energy: float, col: Color, floor_y: float) -> void:
+	var light := OmniLight3D.new()
+	light.position = at
+	light.omni_range = reach
+	light.light_energy = energy
+	light.light_color = col
+	light.shadow_enabled = false
+	light.add_to_group("lamps")
+	root.add_child(light)
+	var pool := MeshInstance3D.new()
+	var quad := PlaneMesh.new()
+	var r := reach * 0.6
+	quad.size = Vector2(r * 2, r * 2)
+	pool.mesh = quad
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_texture = _pool_texture()
+	m.albedo_color = Color(col.r, col.g, col.b, clampf(0.28 * energy, 0.15, 0.45))
+	pool.material_override = m
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.position = Vector3(at.x, floor_y + 0.03, at.z)
+	pool.visible = false
+	pool.add_to_group("lamp_pools")
+	root.add_child(pool)
+
+
+static var _pool_tex: GradientTexture2D
+
+
+static func _pool_texture() -> GradientTexture2D:
+	if _pool_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.45, Color(1, 1, 1, 0.45))
+		_pool_tex = GradientTexture2D.new()
+		_pool_tex.gradient = g
+		_pool_tex.fill = GradientTexture2D.FILL_RADIAL
+		_pool_tex.fill_from = Vector2(0.5, 0.5)
+		_pool_tex.fill_to = Vector2(1.0, 0.5)
+		_pool_tex.width = 128
+		_pool_tex.height = 128
+	return _pool_tex
 
 
 ## How bright the night is for you: hiders see a bit more than farmers.

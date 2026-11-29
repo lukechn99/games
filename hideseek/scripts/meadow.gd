@@ -61,6 +61,19 @@ static func build(root: Node3D) -> void:
 	root.add_child(_bald_mesh(p["bald"], rng))
 
 
+## Thin the grass out (Quality): draw this share of each patch (the tufts
+## are in random order, so it thins evenly) and short tufts only this near.
+static func thin(root: Node, share: float, near: float) -> void:
+	var holder := root.find_child("GrassTufts", true, false)
+	if holder == null:
+		return
+	for group in holder.get_children():
+		for mmi: MultiMeshInstance3D in group.get_children():
+			mmi.multimesh.visible_instance_count = -1 if share >= 1.0 else int(ceil(mmi.multimesh.instance_count * share))
+			if group.name == "Short":
+				mmi.visibility_range_end = near + PATCH * 0.7
+
+
 ## Where every tuft goes (the same every time): {xforms, tints, bald}.
 static func plan() -> Dictionary:
 	var rng := RandomNumberGenerator.new()

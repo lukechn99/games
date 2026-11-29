@@ -206,8 +206,17 @@ static func patches(root: Node3D, name: String, mesh: Mesh, xforms: Array, colou
 		groups[key].append(i)
 	var holder := Node3D.new()
 	holder.name = name
+	var shuffle := RandomNumberGenerator.new()
+	shuffle.seed = 4242
 	for key in groups:
 		var ids: Array = groups[key]
+		# Random order in each patch, so drawing only the first part of it
+		# thins it evenly (Quality: lighter grass on phones).
+		for k in range(ids.size() - 1, 0, -1):
+			var j := shuffle.randi_range(0, k)
+			var t: int = ids[k]
+			ids[k] = ids[j]
+			ids[j] = t
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true

@@ -37,6 +37,7 @@ func _run() -> void:
 	await _test_edge_flash()
 	await _test_phone_controls_after_turning()
 	await _test_traps_in_game()
+	await _test_quality()
 	await _test_bench()
 	await _test_bots_play_a_round()
 	print("\n%d passed, %d failed" % [passes, failures])
@@ -158,6 +159,8 @@ func _test_night() -> void:
 	other.role = "seeker"
 	w.add_child(other)
 	check(other.find_children("*", "SpotLight3D", true, false).size() == 1 and other._beam != null, "other farmers carry a flashlight with a visible beam")
+	check(other._torch.get_parent() == other._farmhand.torch_mount and other._farmhand.holding_torch, "the light comes from the flashlight in their hand")
+	check(me._held != null and me._held.get_parent() == me.camera, "you see the flashlight you hold")
 	other.set_role("hider", "crate")
 	check(other.find_children("*", "SpotLight3D", true, false).is_empty() or not is_instance_valid(other._torch), "hiders carry none")
 	w.free()
@@ -608,6 +611,25 @@ func _test_traps_in_game() -> void:
 ## The phone benchmark runs the route once per setting, twice in mirrored
 ## order after a warm-up, keeps you on the route and ends with one line per
 ## pass and an average per setting (it runs fast here).
+## The phone set swaps real lamps for painted pools of light and thins the
+## grass; the full set puts them back.
+func _test_quality() -> void:
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	game.set("_query", {"quality": "phone", "lamps": "on", "grass": "on"})
+	root.add_child(game)
+	await process_frame
+	var lamps := get_nodes_in_group("lamps")
+	var pools := get_nodes_in_group("lamp_pools")
+	var mm: MultiMesh = (game.find_child("GrassTufts", true, false).get_child(0).get_child(0) as MultiMeshInstance3D).multimesh
+	check(lamps.size() >= 6 and lamps.size() == pools.size(), "every lamp has a painted pool of light", "%d lamps, %d pools" % [lamps.size(), pools.size()])
+	check(lamps.all(func(l): return not l.visible) and pools.all(func(p): return p.visible), "the phone set uses the pools, not real lights")
+	check(mm.visible_instance_count > 0 and mm.visible_instance_count <= ceili(mm.instance_count * 0.5), "and half the grass", "%d of %d" % [mm.visible_instance_count, mm.instance_count])
+	Quality.apply(game, "full")
+	check(lamps.all(func(l): return l.visible) and pools.all(func(p): return not p.visible) and mm.visible_instance_count == -1, "the full set puts it all back")
+	game.queue_free()
+	await process_frame
+
+
 func _test_bench() -> void:
 	var game: Node3D = load("res://scenes/main.tscn").instantiate()
 	game.set("_query", {"bench": "", "bots": "3"})
@@ -634,6 +656,7 @@ func _test_bench() -> void:
 	var lines := bench.report.split("\n")
 	check(bench.done and bench._results.size() == FarmBench.SETTINGS.size() * 2, "the run covers every setting twice", "%d passes" % bench._results.size())
 	check(bench.report.begins_with("nb-bench build=") and lines.size() == 3 + FarmBench.SETTINGS.size() * 3, "and reports the build, every pass and each setting's average", str(lines.size()))
+	check(not bench.report.contains("INVALID"), "a run nobody interrupts counts", bench.report.split("\n")[0])
 	check(far < 3.0, "you stay on the route", "%.2f m off (it moves 2 m a frame here)" % far)
 	check(bench._results.slice(0, FarmBench.SETTINGS.size()).map(func(r): return r[0]) == FarmBench.SETTINGS, "settings in order, then mirrored")
 	game.queue_free()

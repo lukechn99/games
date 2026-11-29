@@ -44,13 +44,16 @@ var _springs_seen := 0           # sprung traps already announced
 var _sprung := {}                # trap ids this game has reported sprung
 var _bot_trap_t := {}            # farmer bot id -> seconds to its next trap
 var _debug_t := 0.0
+var _bench: FarmBench            # ?bench: the phone benchmark
+var _insides := {}                # building -> nodes of its inside (TestBarn.cull_insides)
 var _shots_seen := 0             # others' shots shown here
 var _sent := 0
 var _got := 0
 
 
 func _ready() -> void:
-	_query = _read_query()
+	if _query.is_empty():           # tests may set the options beforehand
+		_query = _read_query()
 	# No graphics card (software drawing, as in headless test browsers):
 	# leave out the extras so the game still runs at a few frames a second.
 	# Real phones and computers never take this path.
@@ -83,11 +86,21 @@ func _ready() -> void:
 	var in_room := OS.has_feature("web") and _query.has("room")
 	var hide_ms := float(_query.get("hide", str(PRACTICE_HIDE))) * 1000.0
 	session.start(in_room, int(_query.get("bots", "3")), hide_ms, int(_query.get("seed", "0")), float(_query.get("t", "0")) * 1000.0)
+	if not in_room and _query.has("bench"):
+		# The phone benchmark (bench.gd): you farm at night, the seeking
+		# starts at once and the round lasts as long as the run.
+		_query["role"] = "seeker"
+		session.state["hideMs"] = 800.0
+		session.state["seekMs"] = 3600000.0
 	if not in_room and _query.has("role"):
 		_force_role(_query["role"])
 	_rng.seed = hash(["game", int(_query.get("seed", "0"))])
 	if _query.has("lineup"):
 		_lineup()
+	if not in_room and _query.has("bench"):
+		_bench = FarmBench.new()
+		_bench.game = self
+		add_child(_bench)
 	if _query.has("slow"):
 		Engine.time_scale = clampf(float(_query["slow"]), 0.05, 1.0)   # for pictures
 	hud.toast("Joining the round…" if in_room else "Practice: you and %d bots" % int(_query.get("bots", "3")), 3.0)
@@ -269,6 +282,8 @@ func _new_round() -> void:
 			else "Round %d: you're a hider, a %s. Hide! (%d seeker%s)" % [_round, Props.display_name(m["prop"]).to_lower(), seekers, "" if seekers == 1 else "s"], 4.0)
 	else:
 		hud.toast("Watching this round; you'll play the next", 4.0)
+	if _bench:
+		_bench.me = me
 
 
 func _has_bots() -> bool:
@@ -382,6 +397,11 @@ func _process(delta: float) -> void:
 		else:
 			hud.toast("No traps left", 1.5)
 	_update_minimap()
+	if _insides.is_empty():
+		_insides = TestBarn.inside_nodes(self)
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		TestBarn.cull_insides(_insides, cam.global_position)
 	if input.take("decoy") and me.role == "hider" and ph != "over":
 		if int(mine.get("decoys", 0)) > 0:
 			_drop_decoy(session.me, me.global_transform.origin, me.prop_basis)

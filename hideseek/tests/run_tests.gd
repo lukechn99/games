@@ -22,6 +22,7 @@ func _run() -> void:
 	_test_finding()
 	_test_traps_rules()
 	_test_night()
+	_test_insides()
 	_test_dealing_roles()
 	_test_decoys()
 	_test_rules_match_the_room()
@@ -36,6 +37,7 @@ func _run() -> void:
 	await _test_edge_flash()
 	await _test_phone_controls_after_turning()
 	await _test_traps_in_game()
+	await _test_bench()
 	await _test_bots_play_a_round()
 	print("\n%d passed, %d failed" % [passes, failures])
 	print("hide and seek checks: %d failures" % failures)
@@ -108,6 +110,31 @@ func _test_rerolls() -> void:
 ## Always night: a dark sky, dim moonlight with no shadows, and farmers
 ## carry flashlights (yours casts shadows; others show a beam). Hiders
 ## have none and see a little more.
+## Each building's inside is its own piece, drawn only when someone could
+## see it (owner, 2026-11-28).
+func _test_insides() -> void:
+	var w := Node3D.new()
+	root.add_child(w)
+	TestBarn.build(w)
+	var ins := TestBarn.inside_nodes(w)
+	check(ins["barn"].size() == 2 and ins["house"].size() == 2, "the barn's and the house's insides are pieces of their own", "%d barn, %d house" % [ins["barn"].size(), ins["house"].size()])
+	var at := {
+		"in the house": [TestBarn.HOUSE + Vector3(0, 1.6, -3), false, true],
+		"in the barn": [Vector3(0, 1.6, 0), true, false],
+		"in the yard by the barn doors": [Vector3(0, 1.6, 20), true, true],
+		"in the far corner": [Vector3(28, 1.6, -27), false, false],
+	}
+	var bad := []
+	for k in at:
+		var seen := TestBarn.insides_seen(at[k][0])
+		if seen["barn"] != at[k][1] or seen["house"] != at[k][2]:
+			bad.append("%s: %s" % [k, seen])
+	check(bad.is_empty(), "inside one building the other's inside isn't drawn; far away neither is", str(bad))
+	TestBarn.cull_insides(ins, TestBarn.HOUSE + Vector3(0, 1.6, -3))
+	check(not ins["barn"][0].visible and ins["house"][0].visible, "and the pieces follow")
+	w.free()
+
+
 func _test_night() -> void:
 	var w := Node3D.new()
 	root.add_child(w)
@@ -575,6 +602,41 @@ func _test_traps_in_game() -> void:
 	var map: Minimap = g2.hud.minimap
 	check(map.visible and map.pings.size() == 1 and map.at(Vector3(3, 0, 20)).y > map.side * 0.75, "a farmer's mini map shows where a trap went off", "visible %s pings %d" % [map.visible, map.pings.size()])
 	g2.queue_free()
+	await process_frame
+
+
+## The phone benchmark runs the route once per setting, twice in mirrored
+## order after a warm-up, keeps you on the route and ends with one line per
+## pass and an average per setting (it runs fast here).
+func _test_bench() -> void:
+	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	game.set("_query", {"bench": "", "bots": "3"})
+	root.add_child(game)
+	var bench: FarmBench = null
+	for i in 30:
+		await process_frame
+		bench = game.get("_bench")
+		if bench and bench.me:
+			break
+	check(bench != null and bench.me != null and bench.me.role == "seeker", "?bench makes you the farmer and starts the run")
+	if bench == null:
+		game.queue_free()
+		return
+	bench.speed = 120.0
+	var far := 0.0
+	for i in 4000:
+		await physics_frame
+		if bench.done:
+			break
+		# (Not right as a pass ends and the route starts again.)
+		if i % 10 == 0 and bench.me and bench._along > 10.0 and bench._along < bench._route_len - 10.0:
+			far = maxf(far, bench.me.global_position.distance_to(bench._point_at(bench._along)))
+	var lines := bench.report.split("\n")
+	check(bench.done and bench._results.size() == FarmBench.SETTINGS.size() * 2, "the run covers every setting twice", "%d passes" % bench._results.size())
+	check(bench.report.begins_with("nb-bench build=") and lines.size() == 3 + FarmBench.SETTINGS.size() * 3, "and reports the build, every pass and each setting's average", str(lines.size()))
+	check(far < 3.0, "you stay on the route", "%.2f m off (it moves 2 m a frame here)" % far)
+	check(bench._results.slice(0, FarmBench.SETTINGS.size()).map(func(r): return r[0]) == FarmBench.SETTINGS, "settings in order, then mirrored")
+	game.queue_free()
 	await process_frame
 
 

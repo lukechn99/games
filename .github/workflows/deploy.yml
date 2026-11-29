@@ -82,6 +82,8 @@ jobs:
       # Hide and Seek (Godot): its checks, then export to public/hideseek.
       - name: Test and export Hide and Seek
         run: |
+          # Stamp the build, so benchmark results say which version ran.
+          sed -i "s/^const ID := .*/const ID := \"${GITHUB_SHA::7}\"/" hideseek/scripts/build_id.gd
           ~/godot/godot --headless --path hideseek --import
           ~/godot/godot --headless --path hideseek --fixed-fps 60 -s tests/run_tests.gd 2>&1 | tee /tmp/hideseek-tests.log
           grep -q "^hide and seek checks: 0 failures" /tmp/hideseek-tests.log

@@ -147,7 +147,9 @@ static func build(root: Node3D) -> void:
 	for z in [-14.5, 14.5]:
 		_block(b, "dirt", null, Vector3(7, 0.02, 5), Vector3(0, 0.01, z))
 	_block(b, "dirt", null, Vector3(4.0, 0.02, 5.6), HOUSE + Vector3(9.6, 0.01, FRONT_DOOR))
-	_barn(b, solid)
+	var barn_inside := Surfaces.Builder.new()
+	_barn(b, solid, barn_inside)
+	root.add_child(barn_inside.commit("BarnInside"))
 	_house(b, solid, root)
 	_silo(b, solid)
 	Boundary.build(root, b, solid)
@@ -181,8 +183,8 @@ static func build(root: Node3D) -> void:
 
 ## The red barn: board-and-batten siding, white trim, open sliding doors
 ## with X braces, a metal roof, plank floors.
-static func _barn(b: Surfaces.Builder, solid: StaticBody3D) -> void:
-	_block(b, "floor", null, Vector3(15.7, 0.02, 23.7), Vector3(0, 0.01, 0))
+static func _barn(b: Surfaces.Builder, solid: StaticBody3D, inside: Surfaces.Builder) -> void:
+	_block(inside, "floor", null, Vector3(15.7, 0.02, 23.7), Vector3(0, 0.01, 0))
 	for x in [-8.0, 8.0]:
 		_block(b, "barn_siding", solid, Vector3(0.3, 5, 24.3), Vector3(x, 2.5, 0))
 	for z in [-12.0, 12.0]:
@@ -217,14 +219,16 @@ static func _barn(b: Surfaces.Builder, solid: StaticBody3D) -> void:
 	for side in [-1.0, 1.0]:
 		var rb := Basis(Vector3.BACK, side * -slope)
 		_block(b, "barn_roof", solid, Vector3(9.4, 0.12, 25.4), Vector3(side * 4.2, 6.55, 0), rb)
-	_stalls(b, solid)
-	_tool_corner(b, solid)
+	# The inside is its own mesh ("BarnInside"), left undrawn when nobody
+	# can see it (main.gd).
+	_stalls(inside, solid)
+	_tool_corner(inside, solid)
 	# Hayloft over the north third, its railing, and a ramp up the east wall.
-	_block(b, "floor", solid, Vector3(15.7, 0.3, 7.85), Vector3(0, LOFT_Y - 0.15, 7.92))
-	_block(b, "floor", solid, Vector3(13.4, 0.9, 0.12), Vector3(-1.15, LOFT_Y + 0.45, 4.05))
+	_block(inside, "floor", solid, Vector3(15.7, 0.3, 7.85), Vector3(0, LOFT_Y - 0.15, 7.92))
+	_block(inside, "floor", solid, Vector3(13.4, 0.9, 0.12), Vector3(-1.15, LOFT_Y + 0.45, 4.05))
 	var run := Vector3(0, LOFT_Y, 6.2)
 	var ramp_basis := Basis(Vector3.RIGHT, -atan2(run.y, run.z))
-	_block(b, "floor", solid, Vector3(1.4, 0.2, run.length()), Vector3(7.1, LOFT_Y / 2 - 0.1, 4.0 - run.z / 2), ramp_basis)
+	_block(inside, "floor", solid, Vector3(1.4, 0.2, run.length()), Vector3(7.1, LOFT_Y / 2 - 0.1, 4.0 - run.z / 2), ramp_basis)
 
 
 ## Four horse stalls down the west wall: board walls with black bars above,
@@ -510,6 +514,7 @@ static func _house(b: Surfaces.Builder, solid: StaticBody3D, root: Node3D = null
 			lamp.light_energy = l[2]
 			lamp.omni_range = l[3]
 			lamp.shadow_enabled = false
+			lamp.add_to_group("lamps")
 			root.add_child(lamp)
 
 
@@ -545,6 +550,57 @@ static func _fireplace(b: Surfaces.Builder, inside: Surfaces.Builder, solid: Sta
 	_block(inside, "fieldstone", null, Vector3(2.6, 0.05, 0.7), Vector3(c.x, f + 0.025, face + 0.35))
 	var h := ridge + 0.9
 	_block(b, "fieldstone", solid, Vector3(1.5, h, 0.9), Vector3(c.x, h / 2, c.z - hl - 0.45))
+
+
+## Each building's inside is drawn only when someone could see it: not while
+## you're inside the other building, and only within a sensible distance
+## outside (owner's idea, 2026-11-28). `insides`: {"barn": [nodes],
+## "house": [nodes]}, from inside_nodes().
+const BARN_RECT := Rect2(-8.15, -12.15, 16.3, 24.3)
+const BARN_SEEN := 22.0           # m from its walls: you can see in the doors
+const HOUSE_SEEN := 18.0          # through the windows and doors
+
+
+static func inside_nodes(root: Node) -> Dictionary:
+	var out := {"barn": [], "house": []}
+	for n in ["BarnInside", "Tractor"]:
+		var node := root.find_child(n, true, false)
+		if node:
+			out["barn"].append(node)
+	for n in ["HouseInside", "RockingChair"]:
+		var node := root.find_child(n, true, false)
+		if node:
+			out["house"].append(node)
+	return out
+
+
+static func house_rect() -> Rect2:
+	return Rect2(HOUSE.x - HOUSE_HALF.x, HOUSE.z - HOUSE_HALF.y, HOUSE_HALF.x * 2, HOUSE_HALF.y * 2)
+
+
+## Which insides to draw from `eye` (world position of the camera).
+static func insides_seen(eye: Vector3) -> Dictionary:
+	var p := Vector2(eye.x, eye.z)
+	var in_barn := BARN_RECT.has_point(p) and eye.y < 8.0
+	var in_house := house_rect().has_point(p) and eye.y < HOUSE_TOP + 1.0
+	return {
+		"barn": in_barn or (not in_house and _rect_distance(BARN_RECT, p) < BARN_SEEN),
+		"house": in_house or (not in_barn and _rect_distance(house_rect(), p) < HOUSE_SEEN),
+	}
+
+
+static func cull_insides(insides: Dictionary, eye: Vector3) -> void:
+	var seen := insides_seen(eye)
+	for k in insides:
+		for n: Node3D in insides[k]:
+			if is_instance_valid(n) and n.visible != seen[k]:
+				n.visible = seen[k]
+
+
+static func _rect_distance(r: Rect2, p: Vector2) -> float:
+	var dx := maxf(maxf(r.position.x - p.x, 0.0), p.x - r.end.x)
+	var dz := maxf(maxf(r.position.y - p.y, 0.0), p.y - r.end.y)
+	return sqrt(dx * dx + dz * dz)
 
 
 ## A Blender model placed as scenery, with solid boxes ([size, centre] in
@@ -890,6 +946,7 @@ static func _night(root: Node3D) -> void:
 			lamp.light_energy = l[2]
 			lamp.light_color = Color(1.0, 0.8, 0.5)
 			lamp.shadow_enabled = false
+			lamp.add_to_group("lamps")
 			root.add_child(lamp)
 		var bulb := MeshInstance3D.new()
 		var sm := SphereMesh.new()

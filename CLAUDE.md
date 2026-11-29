@@ -8,7 +8,8 @@ Hide and Seek, a prop-hunt game, is a second Godot project in `hideseek/`
 (design in `docs/hideseek/DESIGN.md`; checks: `racing/tools/check.sh hideseek`;
 multiplayer end to end: `tests/e2e/hideseek.mjs`, set up as `tests/e2e/run.mjs`;
 phone controls: `tests/e2e/hideseek-touch.mjs`),
-published at `/games/hideseek/`.
+published at `/games/hideseek/` (phone benchmark: `/games/hideseek/?bench`,
+about 6 minutes, ends with a Copy result button).
 
 Read before working on the racer:
 - `docs/racing/DESIGN.md`: the design and decisions (section 14 for

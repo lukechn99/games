@@ -54,6 +54,10 @@ const PLAIN := {
 }
 
 static var _mats := {}
+## Tests: record every box built ([surface, size, centre, basis]) to look
+## for faces that share a plane (they flicker on phones).
+static var recording := false
+static var boxes: Array = []
 
 
 ## Plain colours share two materials, the colour carried by the vertices
@@ -144,6 +148,8 @@ class Builder:
 
 	## A box, UVs projected from world space (so neighbouring boxes line up).
 	func box(surface: String, size: Vector3, at: Vector3, b := Basis()) -> void:
+		if Surfaces.recording:
+			Surfaces.boxes.append([surface, size, at, b])
 		var bm := BoxMesh.new()
 		bm.size = size
 		var arr := bm.get_mesh_arrays()

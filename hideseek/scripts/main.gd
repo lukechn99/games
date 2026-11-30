@@ -68,7 +68,7 @@ func _ready() -> void:
 	Props.house_lamps = _query.get("lamps", extra) != "off"
 	TestBarn.night = not _query.has("day")
 	_quality = str(_query.get("quality", Quality.default_for_device()))
-	Player.torch_shadows = not soft
+	Player.torch_shadows = _query.get("torchshadow", "off" if soft else "on") != "off"
 	var shadows: bool = _query.get("shadows", extra) != "off"
 	TestBarn.shadow_split = int(_query.get("splits", "1"))
 	TestBarn.environment(self, shadows, float(_query.get("sunscale", "-1")), float(_query.get("ambient", "-1")))

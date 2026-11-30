@@ -60,7 +60,7 @@ func _ready() -> void:
 		_pivot.add_child(_arm)
 		camera = Camera3D.new()
 		camera.fov = 75
-		camera.near = 0.05
+		camera.near = 0.1     # not closer: depth precision on phones (surfaces flickered)
 		_arm.add_child(camera)
 		camera.current = true
 	set_role(role, kind)

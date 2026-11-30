@@ -37,4 +37,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 anti_aliasing/quality/msaa_3d=1
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+; 32-bit depth for the flashlight's shadow: at 16 the far end of the beam
+; shadowed itself in diagonal stripes (owner's phone, 2026-11-30).
+lights_and_shadows/positional_shadow/atlas_16_bits=false
 textures/default_filters/anisotropic_filtering_level=1

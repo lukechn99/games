@@ -188,9 +188,12 @@ static func _barn(b: Surfaces.Builder, solid: StaticBody3D, inside: Surfaces.Bui
 	for x in [-8.0, 8.0]:
 		_block(b, "barn_siding", solid, Vector3(0.3, 5, 24.3), Vector3(x, 2.5, 0))
 	for z in [-12.0, 12.0]:
-		for x in [-5.0, 5.0]:
-			_block(b, "barn_siding", solid, Vector3(6, 5, 0.3), Vector3(x, 2.5, z))
-		_block(b, "barn_siding", solid, Vector3(4, 1, 0.3), Vector3(0, 4.5, z))
+		# The walls either side of the doorway end inside its posts, and the
+		# wall above it inside its beam: no wall face near the white trim,
+		# where they flickered against each other on phones.
+		for x in [-5.05, 5.05]:
+			_block(b, "barn_siding", solid, Vector3(5.9, 5, 0.3), Vector3(x, 2.5, z))
+		_block(b, "barn_siding", solid, Vector3(4.2, 0.9, 0.3), Vector3(0, 4.55, z))
 		var out: float = signf(z)
 		# Gable: outside and inside faces.
 		var zo: float = z + out * 0.15
@@ -202,14 +205,15 @@ static func _barn(b: Surfaces.Builder, solid: StaticBody3D, inside: Surfaces.Bui
 			b.tri("barn_siding", Vector3(-8, 5, zo), Vector3(0, 8, zo), Vector3(8, 5, zo))
 			b.tri("barn_siding", Vector3(-8, 5, zi), Vector3(8, 5, zi), Vector3(0, 8, zi))
 		# Trim: door frame, hayloft door, corners.
-		var tz: float = z + out * 0.06
-		for x in [-2.12, 2.12]:
-			_block(b, "trim", null, Vector3(0.25, 4.25, 0.42), Vector3(x, 2.12, tz))
-		_block(b, "trim", null, Vector3(4.5, 0.25, 0.42), Vector3(0, 4.12, tz))
+		var tz: float = z + out * 0.11      # their back ends sit inside the wall, not flush with its inner face
+		# Door posts and beam (the walls' cut ends are hidden inside them).
+		for x in [-2.1, 2.1]:
+			_block(b, "trim", null, Vector3(0.26, 4.27, 0.42), Vector3(x, 2.135, tz))
+		_block(b, "trim", null, Vector3(4.5, 0.26, 0.42), Vector3(0, 4.1, tz))
 		_frame(b, Vector3(0, 6.1, z + out * 0.17), Vector2(2.0, 1.8), out)
 		_block(b, "dark", null, Vector3(1.8, 1.6, 0.04), Vector3(0, 6.1, z + out * 0.155))
 		for x in [-8.0, 8.0]:
-			_block(b, "trim", null, Vector3(0.42, 5.0, 0.42), Vector3(x, 2.5, z))
+			_block(b, "trim", null, Vector3(0.42, 5.04, 0.42), Vector3(x, 2.52, z))    # into the roof, not level with the wall tops
 		# Sliding doors, slid open, and their track.
 		_block(b, "dark", null, Vector3(10.2, 0.14, 0.12), Vector3(0, 4.3, z + out * 0.24))
 		for side in [-1.0, 1.0]:
@@ -439,16 +443,16 @@ static func _house(b: Surfaces.Builder, solid: StaticBody3D, root: Node3D = null
 	_wall_along_x(b, solid, "house_siding", c.z - hl, c.x - hw, c.x + hw, f, top, t, [], south_wins)
 	_wall_along_x(b, solid, "house_siding", c.z + hl, c.x - hw, c.x + hw, f, top, t, [], north_wins)
 	for w in front_wins:
-		_window(b, Vector3(c.x + hw + 0.14, w[1], w[0]), "x", 1.0)
+		_window(b, Vector3(c.x + hw + WIN_OUT, w[1], w[0]), "x", 1.0)
 		_pane(inside, Vector3(c.x + ix - 0.01, w[1], w[0]), "x")
 	for w in back_wins:
-		_window(b, Vector3(c.x - hw - 0.14, w[1], w[0]), "x", -1.0)
+		_window(b, Vector3(c.x - hw - WIN_OUT, w[1], w[0]), "x", -1.0)
 		_pane(inside, Vector3(c.x - ix + 0.01, w[1], w[0]), "x")
 	for w in south_wins:
-		_window(b, Vector3(w[0], w[1], c.z - hl - 0.14), "z", -1.0)
+		_window(b, Vector3(w[0], w[1], c.z - hl - WIN_OUT), "z", -1.0)
 		_pane(inside, Vector3(w[0], w[1], c.z - iz + 0.01), "z")
 	for w in north_wins:
-		_window(b, Vector3(w[0], w[1], c.z + hl + 0.14), "z", 1.0)
+		_window(b, Vector3(w[0], w[1], c.z + hl + WIN_OUT), "z", 1.0)
 		_pane(inside, Vector3(w[0], w[1], c.z + iz - 0.01), "z")
 	# Gables under the low roof.
 	for z in [-hl, hl]:
@@ -462,17 +466,19 @@ static func _house(b: Surfaces.Builder, solid: StaticBody3D, root: Node3D = null
 			b.tri("house_siding", l, apex, r)
 	for x in [-hw, hw]:
 		for z in [-hl, hl]:
-			_block(b, "trim", null, Vector3(0.36, top - f, 0.36), c + Vector3(x, (top + f) / 2, z))
+			_block(b, "trim", null, Vector3(0.36, top - f + 0.04, 0.36), c + Vector3(x, (top + f + 0.04) / 2, z))
 	# Wallpaper lining the outer walls, and the ceiling.
-	_wall_along_z(inside, null, "wallpaper", c.x + ix - 0.01, c.z - iz, c.z + iz, f, top, 0.02, [c.z + FRONT_DOOR], front_wins)
-	_wall_along_z(inside, null, "wallpaper", c.x - ix + 0.01, c.z - iz, c.z + iz, f, top, 0.02, [c.z + BACK_DOOR], back_wins)
-	_wall_along_x(inside, null, "wallpaper", c.z - iz + 0.01, c.x - ix, c.x + ix, f, top, 0.02, [], south_wins)
-	_wall_along_x(inside, null, "wallpaper", c.z + iz - 0.01, c.x - ix, c.x + ix, f, top, 0.02, [], north_wins)
+	# (Up into the ceiling slab, not level with its top: they'd flicker.)
+	var lt := top - 0.03
+	_wall_along_z(inside, null, "wallpaper", c.x + ix - 0.01, c.z - iz, c.z + iz, f, lt, 0.02, [c.z + FRONT_DOOR], front_wins)
+	_wall_along_z(inside, null, "wallpaper", c.x - ix + 0.01, c.z - iz, c.z + iz, f, lt, 0.02, [c.z + BACK_DOOR], back_wins)
+	_wall_along_x(inside, null, "wallpaper", c.z - iz + 0.01, c.x - ix, c.x + ix, f, lt, 0.02, [], south_wins)
+	_wall_along_x(inside, null, "wallpaper", c.z + iz - 0.01, c.x - ix, c.x + ix, f, lt, 0.02, [], north_wins)
 	_block(inside, "plaster", null, Vector3(ix * 2, 0.1, iz * 2), c + Vector3(0, top - 0.05, 0))
 	# Doors swung open inwards, and their frames.
-	_block(inside, "door", null, Vector3(1.05, 2.15, 0.06), c + Vector3(hw - 0.66, f + 1.08, FRONT_DOOR - 0.63))
+	_block(inside, "door", null, Vector3(1.05, 2.15, 0.06), c + Vector3(hw - 0.66, f + 1.08, FRONT_DOOR - 0.645))
 	_frame_x(b, c + Vector3(hw + 0.15, f + DOOR_H / 2 + 0.05, FRONT_DOOR), Vector2(DOOR_W + 0.25, DOOR_H + 0.15))
-	_block(inside, "door", null, Vector3(1.05, 2.15, 0.06), c + Vector3(-hw + 0.66, f + 1.08, BACK_DOOR + 0.63))
+	_block(inside, "door", null, Vector3(1.05, 2.15, 0.06), c + Vector3(-hw + 0.66, f + 1.08, BACK_DOOR + 0.645))
 	_frame_x(b, c + Vector3(-hw - 0.15, f + DOOR_H / 2 + 0.05, BACK_DOOR), Vector2(DOOR_W + 0.25, DOOR_H + 0.15))
 	# The bedroom wing: a wall across with two wide doorways, and a wall
 	# between the bedrooms with a door, so you can go round.
@@ -539,7 +545,7 @@ static func _fireplace(b: Surfaces.Builder, inside: Surfaces.Builder, solid: Sta
 		_block(inside, "handle", null, Vector3(0.75, 0.11, 0.11), Vector3(c.x, f + 0.16 + i * 0.1, face + 0.06), Basis(Vector3.UP, 0.12 - i * 0.24))
 	_block(inside, "ember", null, Vector3(0.6, 0.14, 0.04), Vector3(c.x, f + 0.3, face + 0.03))
 	_block(inside, "handle", solid, Vector3(2.5, 0.1, 0.36), Vector3(c.x, f + 1.4, c.z - iz + 0.42))
-	_block(inside, "fieldstone", null, Vector3(1.5, HOUSE_TOP - f - 1.45, 0.45), Vector3(c.x, (HOUSE_TOP + f + 1.45) / 2, c.z - iz + 0.225))
+	_block(inside, "fieldstone", null, Vector3(1.5, HOUSE_TOP - f - 1.48, 0.45), Vector3(c.x, (HOUSE_TOP - 0.03 + f + 1.45) / 2, c.z - iz + 0.225))
 	_block(inside, "fieldstone", null, Vector3(2.6, 0.05, 0.7), Vector3(c.x, f + 0.025, face + 0.35))
 	var h := ridge + 0.9
 	_block(b, "fieldstone", solid, Vector3(1.5, h, 0.9), Vector3(c.x, h / 2, c.z - hl - 0.45))
@@ -624,6 +630,7 @@ static func _model(root: Node3D, solid: StaticBody3D, name: String, xf: Transfor
 
 
 const WIN_W := 1.0
+const WIN_OUT := 0.17       # window frames' distance out from the wall's middle: clear of the opening's edges
 const WIN_H := 1.35
 
 
@@ -727,7 +734,7 @@ static func _furnish(b: Surfaces.Builder, solid: StaticBody3D, c: Vector3) -> vo
 	piece.call("counter", Vector3(0.7, 0.04, 2.5), Vector3(-ix + 0.33, f + 0.88, -0.45), false)
 	piece.call("counter", Vector3(0.55, 0.02, 0.6), Vector3(-ix + 0.33, f + 0.92, -1.2), false)
 	piece.call("metal", Vector3(0.45, 0.02, 0.5), Vector3(-ix + 0.33, f + 0.92, 0.3), false)
-	piece.call("appliance", Vector3(0.75, 1.85, 0.7), Vector3(-ix + 0.38, f, 1.15))
+	piece.call("appliance", Vector3(0.75, 1.85, 0.7), Vector3(-ix + 0.38, f, 1.17))
 	piece.call("cabinet", Vector3(0.9, 0.88, 1.8), Vector3(-2.2, f, -0.4))
 	piece.call("counter", Vector3(1.0, 0.04, 1.9), Vector3(-2.2, f + 0.88, -0.4), false)
 	# Dining table by the front windows (chairs are hider props).
@@ -748,7 +755,7 @@ static func _furnish(b: Surfaces.Builder, solid: StaticBody3D, c: Vector3) -> vo
 	# Bedroom B (front): a bed against the middle wall, a dresser, a rug.
 	_bed(piece, Vector3(1.1, f, 6.0), true)
 	piece.call("handle", Vector3(1.2, 0.9, 0.5), Vector3(3.4, f, iz - 0.3))
-	piece.call("rug", Vector3(1.8, 0.01, 1.2), Vector3(2.4, f + 0.01, 3.4), false)
+	piece.call("rug", Vector3(1.8, 0.01, 1.2), Vector3(2.4, f + 0.02, 3.4), false)
 
 
 ## A bed: frame, mattress, blanket and pillow. `along_x`: lying along x.
@@ -775,7 +782,7 @@ static func _window(b: Surfaces.Builder, at: Vector3, axis: String, out: float, 
 	for a in [-1.0, 1.0]:
 		_block(b, "trim", null, s.call(t, h + t * 2, 0.08), o.call(a * (w + t) / 2, 0))
 	_block(b, "trim", null, s.call(w + t * 2, t, 0.08), o.call(0, (h + t) / 2))
-	_block(b, "trim", null, s.call(w + t * 3, t, 0.14), o.call(0, -(h + t) / 2))
+	_block(b, "trim", null, s.call(w + t * 3, t, 0.14), o.call(0, -(h + t) / 2 + 0.015))    # sill a touch above the opening's bottom edge
 	_block(b, "trim", null, s.call(t * 0.5, h, 0.06), o.call(0, 0))
 	_block(b, "trim", null, s.call(w, t * 0.5, 0.06), o.call(0, 0))
 

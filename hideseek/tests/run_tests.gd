@@ -23,6 +23,7 @@ func _run() -> void:
 	_test_traps_rules()
 	_test_night()
 	_test_insides()
+	_test_no_flicker()
 	_test_dealing_roles()
 	_test_decoys()
 	_test_rules_match_the_room()
@@ -113,6 +114,86 @@ func _test_rerolls() -> void:
 ## have none and see a little more.
 ## Each building's inside is its own piece, drawn only when someone could
 ## see it (owner, 2026-11-28).
+## No two visible faces of different surfaces share a plane: they flicker
+## against each other on phones (owner, 2026-11-30: the barn's door frames).
+## Looks at every axis-aligned box the farm is built from.
+## Whether the shared part of two coplanar faces can be seen: a few points
+## just in front of it are not all inside some other box (a floor under a
+## sofa, a ceiling over a wall's top).
+func _face_seen(a: Array, b: Array) -> bool:
+	var axis: int = a[6]
+	var u := (axis + 1) % 3
+	var v := (axis + 2) % 3
+	var u0: float = maxf(a[1], b[1])
+	var u1: float = minf(a[2], b[2])
+	var v0: float = maxf(a[3], b[3])
+	var v1: float = minf(a[4], b[4])
+	for fu in [0.25, 0.5, 0.75]:
+		for fv in [0.25, 0.5, 0.75]:
+			var p := Vector3.ZERO
+			p[axis] = float(a[8]) + int(a[7]) * 0.01
+			p[u] = lerpf(u0, u1, fu)
+			p[v] = lerpf(v0, v1, fv)
+			if not _inside_any(p):
+				return true
+	return false
+
+
+func _inside_any(p: Vector3) -> bool:
+	for bx in Surfaces.boxes:
+		var local: Vector3 = (bx[3] as Basis).inverse() * (p - (bx[2] as Vector3))
+		var h: Vector3 = (bx[1] as Vector3) / 2.0
+		if absf(local.x) <= h.x and absf(local.y) <= h.y and absf(local.z) <= h.z:
+			return true
+	return false
+
+
+func _test_no_flicker() -> void:
+	Surfaces.boxes.clear()
+	Surfaces.recording = true
+	var w := Node3D.new()
+	root.add_child(w)
+	TestBarn.build(w)
+	Surfaces.recording = false
+	w.free()
+	var planes := {}            # [axis, side, plane in mm] -> faces
+	for bx in Surfaces.boxes:
+		var b: Basis = bx[3]
+		if not b.is_equal_approx(Basis()):
+			continue
+		var size: Vector3 = bx[1]
+		var c: Vector3 = bx[2]
+		for axis in 3:
+			for side in [-1, 1]:
+				var plane: float = c[axis] + side * size[axis] / 2.0
+				if axis == 1 and side == -1 and plane < 0.01:
+					continue    # the underside on the ground: never seen
+				var u := (axis + 1) % 3
+				var v := (axis + 2) % 3
+				var face := [bx[0], c[u] - size[u] / 2, c[u] + size[u] / 2, c[v] - size[v] / 2, c[v] + size[v] / 2, c, axis, side, plane]
+				var key := "%d %d %d" % [axis, side, roundi(plane * 1000.0 / 3.0)]
+				if not planes.has(key):
+					planes[key] = []
+				planes[key].append(face)
+	var clashes := []
+	for key in planes:
+		var faces: Array = planes[key]
+		for i in faces.size():
+			for j in range(i + 1, faces.size()):
+				var a: Array = faces[i]
+				var b: Array = faces[j]
+				if a[0] == b[0]:
+					continue
+				var du: float = minf(a[2], b[2]) - maxf(a[1], b[1])
+				var dv: float = minf(a[4], b[4]) - maxf(a[3], b[3])
+				if du > 0.01 and dv > 0.01 and du * dv > 0.002 and _face_seen(a, b):
+					clashes.append("%s/%s %s at %v / %v" % [a[0], b[0], key, (a[5] as Vector3).snapped(Vector3(0.01, 0.01, 0.01)), (b[5] as Vector3).snapped(Vector3(0.01, 0.01, 0.01))])
+	if OS.get_environment("HS_FLICKER") != "":
+		for c in clashes:
+			print("CLASH ", c)
+	check(clashes.is_empty(), "no two surfaces share a plane (they'd flicker)", "%d: %s" % [clashes.size(), str(clashes.slice(0, 12))])
+
+
 func _test_insides() -> void:
 	var w := Node3D.new()
 	root.add_child(w)

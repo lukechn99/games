@@ -864,7 +864,7 @@ static var shadow_split := 1      # one shadow split: looks the same, draws less
 ## in the barn and a porch light, the house lit inside. Farmers carry
 ## flashlights (Player). ?day brings back the sunny farm (pictures, checks).
 static var night := true
-const NIGHT_AMBIENT := 0.07          # what farmers see by
+const NIGHT_AMBIENT := 0.025         # what farmers see by: shapes against the sky, little more (the flashlight matters)
 const HIDER_AMBIENT := 0.18          # hiders know the farm: a little more
 static var _env: Environment
 
@@ -930,7 +930,7 @@ static func _night(root: Node3D) -> void:
 	root.add_child(we)
 	var moon := DirectionalLight3D.new()
 	moon.rotation = Vector3(deg_to_rad(-38), deg_to_rad(-140), 0)
-	moon.light_energy = 0.12
+	moon.light_energy = 0.06
 	moon.light_color = Color(0.62, 0.72, 1.0)
 	moon.shadow_enabled = false
 	root.add_child(moon)
